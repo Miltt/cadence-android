@@ -42,17 +42,42 @@ Cadence is a local-first Android application built with Kotlin, Jetpack Compose,
 
 The workflow in `.github/workflows/android-build.yml` automatically:
 
-- Runs unit tests (`testDebugUnitTest`) and builds a downloadable **Debug APK** on every push or pull request to `main` (and via the manual **Run workflow** button in the Actions tab).
-- Builds a signed **Release APK + Play Store AAB** (and publishes a GitHub Release on `v*` version tags such as `v1.0.0`).
+- **Incremental Versioning:** Sets `versionCode` to `${{ github.run_number }}` on every run so each build increments monotonically (allowing clean in-place APK upgrades on Android devices and Google Play compatibility). `versionName` uses the git tag (e.g., `v1.2.0` → `1.2.0`), an optional manual `version_name` input, or `1.0.<run_number>`.
+- **Debug Builds:** Runs unit tests (`testDebugUnitTest`) and uploads a downloadable **Debug APK** on every push/PR to `main` or manual **Run workflow**.
+- **Signed Release Builds (APK + AAB):** Triggered on `v*` version tags (e.g., `git tag v1.0.0 && git push origin v1.0.0`) or manually via **Actions → Run workflow → `release`**, producing both a signed `.apk` (for direct install) and `.aab` (Play Store bundle) with SHA-256 checksums and automatic GitHub Releases on tags.
 
-### Optional GitHub Repository Secrets (`Settings → Secrets and variables → Actions`)
+### Setting Up Your Android Release Keystore & GitHub Secrets
+
+1. **Generate a persistent release keystore locally** (keep `my-upload-key.jks` backed up safely—never commit it):
+   ```bash
+   keytool -genkeypair -v \
+     -keystore my-upload-key.jks \
+     -keyalg RSA -keysize 2048 -validity 10000 \
+     -alias upload
+   ```
+   *(The alias **must** be `upload` to match `app/build.gradle.kts`.)*
+
+2. **Base64-encode the keystore for GitHub Secrets:**
+   - **macOS / Linux:**
+     ```bash
+     base64 -i my-upload-key.jks | tr -d '\n'
+     ```
+   - **Windows (PowerShell):**
+     ```powershell
+     [Convert]::ToBase64String([IO.File]::ReadAllBytes("my-upload-key.jks"))
+     ```
+
+3. **Add secrets in GitHub** under **Settings → Secrets and variables → Actions → New repository secret**:
 
 | Secret | Required for | Description |
 | --- | --- | --- |
-| `GOOGLE_SERVICES_JSON_BASE64` | Optional (Firebase AI Logic) | Base64-encoded contents of your `app/google-services.json` |
+| `RELEASE_KEYSTORE_BASE64` | Release builds | Base64 output from step 2 (`my-upload-key.jks`, alias `upload`) |
+| `RELEASE_STORE_PASSWORD` | Release builds | Keystore password you entered in `keytool` |
+| `RELEASE_KEY_PASSWORD` | Release builds | Key password you entered in `keytool` |
+| `DEBUG_KEYSTORE_BASE64` | Optional (consistent debug upgrades) | Base64-encoded `debug.keystore` (if omitted, CI generates an ephemeral debug keystore) |
+| `GOOGLE_SERVICES_JSON_BASE64` | Optional (Firebase AI Logic) | Base64-encoded `app/google-services.json` |
 | `RECAPTCHA_SITE_KEY` | Optional (Firebase App Check) | reCAPTCHA Enterprise site key for App Check |
-| `DEBUG_KEYSTORE_BASE64` | Optional (Consistent Debug SHA-1) | Base64-encoded `debug.keystore` (if omitted, CI generates a fresh debug keystore automatically) |
-| `RELEASE_KEYSTORE_BASE64` | Release builds only | Base64-encoded upload keystore (`.jks`, key alias `upload`) |
-| `RELEASE_STORE_PASSWORD` | Release builds only | Keystore password |
-| `RELEASE_KEY_PASSWORD` | Release builds only | Key password |
+
+*(Tip: If you use Firebase or Google Drive Sync with signed release APKs, register your release keystore's SHA-1 fingerprint—printed via `keytool -list -v -keystore my-upload-key.jks -alias upload`—in Firebase Console & Google Cloud OAuth credentials.)*
+
 

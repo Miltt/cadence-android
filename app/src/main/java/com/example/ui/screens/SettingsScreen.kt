@@ -52,7 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.currency.CurrencyValidationResult
 import com.example.data.local.ThemeMode
@@ -681,6 +683,19 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+
+            item(key = "app_version_footer") {
+                Text(
+                    text = "Cadence v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                    style = MonoChipTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .testTag("settings_version_footer")
+                )
             }
         }
     }
