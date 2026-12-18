@@ -39,6 +39,8 @@ class CadenceApplication : Application() {
         exchangeRateRepository = ExchangeRateRepository(preferencesRepository)
 
         RenewalNotificationHelper.ensureChannels(this)
-        RenewalAlertWorker.schedulePeriodicChecks(this)
+        runCatching {
+            RenewalAlertWorker.schedulePeriodicChecks(this)
+        }
     }
 }

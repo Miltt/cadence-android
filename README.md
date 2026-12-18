@@ -37,3 +37,22 @@ Cadence is a local-first Android application built with Kotlin, Jetpack Compose,
   ```bash
   ./gradlew :app:assembleDebug
   ```
+
+## GitHub Actions CI & Release Builder
+
+The workflow in `.github/workflows/android-build.yml` automatically:
+
+- Runs unit tests (`testDebugUnitTest`) and builds a downloadable **Debug APK** on every push or pull request to `main` (and via the manual **Run workflow** button in the Actions tab).
+- Builds a signed **Release APK + Play Store AAB** (and publishes a GitHub Release on `v*` version tags such as `v1.0.0`).
+
+### Optional GitHub Repository Secrets (`Settings → Secrets and variables → Actions`)
+
+| Secret | Required for | Description |
+| --- | --- | --- |
+| `GOOGLE_SERVICES_JSON_BASE64` | Optional (Firebase AI Logic) | Base64-encoded contents of your `app/google-services.json` |
+| `RECAPTCHA_SITE_KEY` | Optional (Firebase App Check) | reCAPTCHA Enterprise site key for App Check |
+| `DEBUG_KEYSTORE_BASE64` | Optional (Consistent Debug SHA-1) | Base64-encoded `debug.keystore` (if omitted, CI generates a fresh debug keystore automatically) |
+| `RELEASE_KEYSTORE_BASE64` | Release builds only | Base64-encoded upload keystore (`.jks`, key alias `upload`) |
+| `RELEASE_STORE_PASSWORD` | Release builds only | Keystore password |
+| `RELEASE_KEY_PASSWORD` | Release builds only | Key password |
+
