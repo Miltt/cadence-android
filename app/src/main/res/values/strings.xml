@@ -1,0 +1,129 @@
+<resources>
+    <string name="app_name">Cadence</string>
+
+    <!-- Navigation -->
+    <string name="nav_subscriptions">Subscriptions</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_insights">Insights</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_title">Cadence</string>
+    <string name="dashboard_monthly">Monthly</string>
+    <string name="dashboard_yearly">Yearly</string>
+    <string name="dashboard_remaining">Left This Month</string>
+    <string name="dashboard_due_soon">Due Soon</string>
+    <string name="dashboard_all_subscriptions">All Subscriptions</string>
+    <string name="dashboard_add_subscription">Add subscription</string>
+    <string name="dashboard_empty_title">Your recurring rhythm starts here</string>
+    <string name="dashboard_empty_subtitle">Track subscriptions and free trials without bank logins, and get alerted before charges hit.</string>
+    <string name="dashboard_empty_cta">Add first subscription</string>
+    <string name="dashboard_restore_cta">Restore from Drive</string>
+    <string name="dashboard_search_hint">Search subscriptions…</string>
+
+    <!-- Filters & Sort -->
+    <string name="filter_all">All</string>
+    <string name="filter_active">Active</string>
+    <string name="filter_trials">Free Trials</string>
+    <string name="filter_paused">Paused</string>
+    <string name="sort_next_billing">Next Renewal</string>
+    <string name="sort_highest_cost">Highest Cost</string>
+    <string name="sort_name">Name (A–Z)</string>
+
+    <!-- Add / Edit -->
+    <string name="editor_add_title">New Subscription</string>
+    <string name="editor_edit_title">Edit Subscription</string>
+    <string name="editor_popular_services">Popular Services</string>
+    <string name="editor_service_name">Service name</string>
+    <string name="editor_amount">Amount</string>
+    <string name="editor_billing_cycle">Billing cycle</string>
+    <string name="editor_custom_days">Every X days</string>
+    <string name="editor_next_billing_date">Next billing date</string>
+    <string name="editor_category">Category</string>
+    <string name="editor_payment_method">Payment method (optional)</string>
+    <string name="editor_payment_method_hint">e.g. Visa ••4242, Apple Pay</string>
+    <string name="editor_free_trial">Free trial active</string>
+    <string name="editor_free_trial_desc">Alert prominently before trial converts to paid</string>
+    <string name="editor_trial_end_date">Trial ends on</string>
+    <string name="editor_reminders_enabled">Renewal alert</string>
+    <string name="editor_reminder_lead_time">Remind me</string>
+    <string name="editor_accent_color">Accent color</string>
+    <string name="editor_website_url">Website (optional)</string>
+    <string name="editor_website_hint">e.g. https://nextdns.io</string>
+    <string name="editor_search_online">Search Web</string>
+    <string name="editor_notes">Notes (optional)</string>
+    <string name="editor_save">Save Subscription</string>
+    <string name="editor_error_name">Please enter a service name</string>
+    <string name="editor_error_amount">Please enter a valid price</string>
+
+    <!-- Detail -->
+    <string name="detail_title">Subscription Details</string>
+    <string name="detail_mark_paid">Mark Paid &amp; Advance</string>
+    <string name="detail_convert_trial">Convert Trial to Paid</string>
+    <string name="detail_open_website">Open Website</string>
+    <string name="detail_website">Website</string>
+    <string name="detail_pause">Pause</string>
+    <string name="detail_resume">Resume</string>
+    <string name="detail_edit">Edit</string>
+    <string name="detail_delete">Delete</string>
+    <string name="detail_annual_impact">Annual impact</string>
+    <string name="detail_monthly_equiv">Monthly equivalent</string>
+    <string name="detail_next_charge">Next charge</string>
+    <string name="detail_trial_ends">Trial ends</string>
+    <string name="detail_reminder">Alert schedule</string>
+    <string name="detail_payment">Payment method</string>
+    <string name="detail_notes">Notes</string>
+
+    <!-- Calendar -->
+    <string name="calendar_title">Renewal Calendar</string>
+    <string name="calendar_today">Today</string>
+    <string name="calendar_month_total">Month total</string>
+    <string name="calendar_no_renewals_day">No renewals scheduled on this date</string>
+    <string name="calendar_prev_month">Previous month</string>
+    <string name="calendar_next_month">Next month</string>
+
+    <!-- Insights -->
+    <string name="insights_title">Spending Insights</string>
+    <string name="insights_by_category">By Category</string>
+    <string name="insights_forecast">6-Month Commitment Forecast</string>
+    <string name="insights_cycle_split">Billing Cycle Breakdown</string>
+    <string name="insights_top_subscriptions">Top Subscriptions</string>
+    <string name="insights_empty">Add active subscriptions to unlock category charts and your 6-month renewal forecast.</string>
+
+    <!-- Settings & Sync -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_drive_section">Google Drive Sync &amp; Backup</string>
+    <string name="settings_drive_connect">Connect Google Drive</string>
+    <string name="settings_drive_sync_now">Sync Now</string>
+    <string name="settings_drive_restore">Restore from Drive</string>
+    <string name="settings_drive_disconnect">Disconnect</string>
+    <string name="settings_export_json">Export JSON Backup</string>
+    <string name="settings_import_json">Import JSON Backup</string>
+    <string name="settings_alerts_section">Renewal Alerts</string>
+    <string name="settings_default_lead_time">Default alert lead time</string>
+    <string name="settings_notification_permission">Notification permission</string>
+    <string name="settings_grant_permission">Enable Alerts</string>
+    <string name="settings_test_alert">Send Test Alert</string>
+    <string name="settings_appearance_section">Appearance &amp; Currency</string>
+    <string name="settings_security_section">Security &amp; App Lock</string>
+    <string name="settings_pin_lock">Require PIN to open</string>
+    <string name="settings_pin_lock_desc">Lock Cadence with a 4-digit PIN when opening or returning to the app</string>
+    <string name="settings_biometric_unlock">Unlock with biometrics</string>
+    <string name="settings_change_pin">Change PIN</string>
+    <string name="settings_lock_now">Lock Now</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_currency">Main currency</string>
+    <string name="settings_currency_desc">All dashboard totals, calendar sums, and insights convert into this currency</string>
+    <string name="settings_currency_more">More…</string>
+    <string name="settings_refresh_rates">Refresh Rates</string>
+    <string name="settings_rates_offline">Using bundled offline exchange rates</string>
+    <string name="editor_currency">Currency</string>
+    <string name="detail_currency">Billing currency</string>
+    <string name="settings_future_note">Cashflow-ready data model active — structured for future recurring income tracking.</string>
+
+    <!-- Notifications -->
+    <string name="channel_renewals_name">Upcoming Renewals</string>
+    <string name="channel_renewals_desc">Alerts before your subscriptions renew</string>
+    <string name="channel_trials_name">Free Trial Expirations</string>
+    <string name="channel_trials_desc">Urgent alerts before free trials convert to paid plans</string>
+</resources>
