@@ -101,9 +101,10 @@ class MainActivity : FragmentActivity() {
             val activePinFlow by viewModel.activePinFlow.collectAsStateWithLifecycle()
             val biometricError by viewModel.biometricError.collectAsStateWithLifecycle()
 
-            // Prevent task-switcher screenshots while App Lock is enabled
-            LaunchedEffect(prefs.appLockEnabled) {
-                if (prefs.appLockEnabled) {
+            // Prevent screenshots and task-switcher previews while App Lock is enabled unless allowed
+            val shouldSecureWindow = prefs.appLockEnabled && !prefs.allowScreenshots
+            LaunchedEffect(shouldSecureWindow) {
+                if (shouldSecureWindow) {
                     window.setFlags(
                         WindowManager.LayoutParams.FLAG_SECURE,
                         WindowManager.LayoutParams.FLAG_SECURE
@@ -245,7 +246,7 @@ fun CadenceApp(
     val driveConsentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
-        viewModel.onDriveConsentResult(result.data)
+        viewModel.onDriveConsentResult(result.resultCode, result.data)
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -270,8 +271,8 @@ fun CadenceApp(
         viewModel.suppressNextAutoLockOnce()
         runCatching {
             driveConsentLauncher.launch(IntentSenderRequest.Builder(intent.intentSender).build())
-        }.onFailure {
-            viewModel.onDriveConsentResult(null)
+        }.onFailure { err ->
+            viewModel.onDriveConsentLaunchFailed(err.localizedMessage)
         }
     }
 
@@ -483,6 +484,7 @@ fun CadenceApp(
                             },
                             onChangePin = { viewModel.startPinFlow(PinFlowMode.CHANGE) },
                             onToggleBiometricUnlock = viewModel::setBiometricUnlockEnabled,
+                            onToggleAllowScreenshots = viewModel::setAllowScreenshots,
                             onLockNow = viewModel::lockNow,
                             onSyncNow = { viewModel.startDriveSync(restoreOnly = false) },
                             onRestoreFromDrive = { viewModel.startDriveSync(restoreOnly = true) },

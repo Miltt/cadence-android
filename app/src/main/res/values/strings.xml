@@ -109,6 +109,8 @@
     <string name="settings_pin_lock">Require PIN to open</string>
     <string name="settings_pin_lock_desc">Lock Cadence with a 4-digit PIN when opening or returning to the app</string>
     <string name="settings_biometric_unlock">Unlock with biometrics</string>
+    <string name="settings_allow_screenshots">Allow screenshots</string>
+    <string name="settings_allow_screenshots_desc">Turn on to take screenshots while App Lock is enabled (also shows app previews in Recents)</string>
     <string name="settings_change_pin">Change PIN</string>
     <string name="settings_lock_now">Lock Now</string>
     <string name="settings_theme">Theme</string>

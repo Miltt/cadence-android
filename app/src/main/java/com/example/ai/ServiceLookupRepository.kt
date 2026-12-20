@@ -5,6 +5,7 @@ import com.example.data.catalog.ServiceLogoHelper
 import com.example.data.model.BillingCycle
 import com.example.data.model.SubscriptionCategory
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
@@ -122,6 +123,18 @@ class ServiceLookupRepository(
         buildModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
     }
 
+    private fun isFirebaseInitialized(): Boolean =
+        runCatching { FirebaseApp.getInstance() }.isSuccess
+
+    private fun isFirebaseConfigFailure(e: Exception): Boolean {
+        val msg = e.message.orEmpty().lowercase()
+        return (e is IllegalStateException && ("firebaseapp" in msg || "not initialized" in msg)) ||
+            "firebaseapp is not initialized" in msg ||
+            "app check" in msg ||
+            "api key not valid" in msg ||
+            "unregistered caller" in msg
+    }
+
     private fun isTransientAiFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) return true
         if (e is ServerException) {
@@ -167,6 +180,18 @@ class ServiceLookupRepository(
             websiteMetadataFetcher.fetchFromUrl(cleanedQuery)
         } else {
             null
+        }
+
+        // In builds without Firebase config (e.g. GitHub builds missing google-services.json),
+        // skip Gemini and fetch live website metadata directly instead of throwing an init error.
+        if (!isFirebaseInitialized()) {
+            val liveMeta = directSiteHint ?: websiteMetadataFetcher.fetchFromQueryOrUrl(cleanedQuery)
+            if (liveMeta != null) {
+                return liveMeta.toDiscoveredServiceInfo(
+                    sourceNote = "Fetched directly from ${ServiceLogoHelper.extractHost(liveMeta.websiteUrl) ?: liveMeta.websiteUrl} — enter your plan price below (AI lookup is not configured in this build)."
+                )
+            }
+            error("AI lookup isn't configured in this build, and no website was reached for \"$cleanedQuery\". Enter a full website URL or fill details manually.")
         }
 
         val siteContext = if (directSiteHint != null) {
@@ -216,14 +241,23 @@ class ServiceLookupRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // If AI quota or transient service failure occurs, attempt real direct live website metadata fetch.
-            if (isTransientAiFailure(e) || e is TimeoutCancellationException) {
+            val configFailure = isFirebaseConfigFailure(e)
+            // If AI quota, config, or transient service failure occurs, attempt live website metadata fetch.
+            if (isTransientAiFailure(e) || configFailure || e is TimeoutCancellationException) {
                 Log.w(TAG, "AI lookup unavailable; attempting live website metadata fetch for $cleanedQuery", e)
                 val liveMeta = directSiteHint ?: websiteMetadataFetcher.fetchFromQueryOrUrl(cleanedQuery)
                 if (liveMeta != null) {
+                    val reason = if (configFailure) {
+                        "AI lookup unavailable in this build — enter your plan price below."
+                    } else {
+                        "AI pricing quota reached — enter your plan price below."
+                    }
                     return liveMeta.toDiscoveredServiceInfo(
-                        sourceNote = "Fetched directly from ${ServiceLogoHelper.extractHost(liveMeta.websiteUrl) ?: liveMeta.websiteUrl} (AI pricing quota reached — enter your plan price below)."
+                        sourceNote = "Fetched directly from ${ServiceLogoHelper.extractHost(liveMeta.websiteUrl) ?: liveMeta.websiteUrl} ($reason)"
                     )
+                }
+                if (configFailure) {
+                    error("AI lookup isn't configured in this build, and no website was reached for \"$cleanedQuery\". Enter a full website URL or fill details manually.")
                 }
             }
             throw e

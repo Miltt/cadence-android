@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material3.Button
@@ -79,6 +81,7 @@ fun SettingsScreen(
     onTogglePinLock: (Boolean) -> Unit,
     onChangePin: () -> Unit,
     onToggleBiometricUnlock: (Boolean) -> Unit,
+    onToggleAllowScreenshots: (Boolean) -> Unit,
     onLockNow: () -> Unit,
     onSyncNow: () -> Unit,
     onRestoreFromDrive: () -> Unit,
@@ -232,6 +235,46 @@ fun SettingsScreen(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Screenshot,
+                                        contentDescription = null,
+                                        tint = if (preferences.allowScreenshots) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.settings_allow_screenshots),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.settings_allow_screenshots_desc),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Switch(
+                                    checked = preferences.allowScreenshots,
+                                    onCheckedChange = onToggleAllowScreenshots,
+                                    modifier = Modifier.testTag("settings_allow_screenshots_switch")
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 OutlinedButton(
@@ -334,18 +377,20 @@ fun SettingsScreen(
                                     MaterialTheme.colorScheme.primaryContainer
                                 }
                             ) {
-                                Text(
-                                    text = syncUiState.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (syncUiState.isError) {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp)
-                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = syncUiState.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (syncUiState.isError) {
+                                            MaterialTheme.colorScheme.onErrorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(10.dp)
+                                    )
+                                }
                             }
                         }
 

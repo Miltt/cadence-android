@@ -1,13 +1,18 @@
 package com.example.data.sync
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.repository.CashFlowRepository
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -18,8 +23,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 sealed class DriveAuthOutcome {
@@ -93,11 +100,104 @@ class DriveSyncManager(
         }
     }
 
-    fun extractTokenFromConsentResult(data: Intent?): String? {
-        return runCatching {
-            Identity.getAuthorizationClient(context)
+    fun extractAuthorizationFromConsentResult(
+        resultCode: Int,
+        data: Intent?
+    ): DriveAuthOutcome {
+        if (data == null) {
+            val sha1 = getAppSigningSha1()
+            return if (resultCode == Activity.RESULT_CANCELED) {
+                DriveAuthOutcome.Error(
+                    buildString {
+                        append("Google Drive sign-in was canceled or blocked before granting access.")
+                        if (sha1 != null) {
+                            append("\nIf you tapped an account and it closed right away, verify this app's SHA-1 is registered in Google Cloud OAuth credentials:\n")
+                            append(sha1)
+                        }
+                    }
+                )
+            } else {
+                DriveAuthOutcome.Error("Google Drive authorization returned no result (code $resultCode).")
+            }
+        }
+
+        return try {
+            val result = Identity.getAuthorizationClient(context)
                 .getAuthorizationResultFromIntent(data)
-                .accessToken
+            val token = result.accessToken
+            if (!token.isNullOrBlank()) {
+                DriveAuthOutcome.Authorized(token)
+            } else {
+                DriveAuthOutcome.Error("Google Drive authorization returned no access token (result $resultCode).")
+            }
+        } catch (e: ApiException) {
+            val sha1 = getAppSigningSha1()
+            val message = when (e.statusCode) {
+                CommonStatusCodes.DEVELOPER_ERROR, 28444 -> {
+                    buildString {
+                        append("Google OAuth rejected this build (code ${e.statusCode}). ")
+                        append("Register package ${context.packageName} and its SHA-1 in Google Cloud Console OAuth credentials, and ensure Google Drive API is enabled.")
+                        if (sha1 != null) append("\nSHA-1: $sha1")
+                    }
+                }
+                CommonStatusCodes.CANCELED -> {
+                    buildString {
+                        append("Google Drive access was canceled (code ${e.statusCode}).")
+                        if (sha1 != null) append("\nIf you didn't cancel, verify SHA-1:\n$sha1")
+                    }
+                }
+                CommonStatusCodes.NETWORK_ERROR -> {
+                    "Network error during Google Drive sign-in. Check your connection and try again."
+                }
+                else -> {
+                    val raw = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "status ${e.statusCode}"
+                    "Google Drive authorization failed ($raw)."
+                }
+            }
+            DriveAuthOutcome.Error(message)
+        } catch (e: Exception) {
+            DriveAuthOutcome.Error(
+                e.localizedMessage?.takeIf { it.isNotBlank() }
+                    ?: "Google Drive access was not granted."
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getAppSigningSha1(): String? {
+        return runCatching {
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.GET_SIGNING_CERTIFICATES
+                )
+            } else {
+                context.packageManager.getPackageInfo(
+                    context.packageName,
+                    PackageManager.GET_SIGNATURES
+                )
+            }
+            val signature = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val signingInfo = pkgInfo.signingInfo ?: return@runCatching null
+                if (signingInfo.hasMultipleSigners()) {
+                    signingInfo.apkContentsSigners.firstOrNull()
+                } else {
+                    signingInfo.signingCertificateHistory.firstOrNull()
+                }
+            } else {
+                pkgInfo.signatures?.firstOrNull()
+            } ?: return@runCatching null
+
+            val digest = MessageDigest.getInstance("SHA-1").digest(signature.toByteArray())
+            digest.joinToString(":") { "%02X".format(it) }
+        }.getOrNull()
+    }
+
+    private fun extractDriveErrorDetail(errorBody: String?): String? {
+        if (errorBody.isNullOrBlank()) return null
+        return runCatching {
+            JSONObject(errorBody).optJSONObject("error")?.optString("message")
+                ?.takeIf { it.isNotBlank() }
         }.getOrNull()
     }
 
@@ -114,8 +214,10 @@ class DriveSyncManager(
 
             val listResp = driveApi.listAppDataFiles(bearer)
             if (!listResp.isSuccessful) {
+                val reason = extractDriveErrorDetail(listResp.errorBody()?.string())
+                val suffix = reason?.let { ": $it" } ?: ". Please reconnect and try again."
                 return@withContext SyncOperationResult.Error(
-                    "Google Drive request failed (${listResp.code()}). Please reconnect and try again."
+                    "Google Drive request failed (${listResp.code()})$suffix"
                 )
             }
 
@@ -151,24 +253,21 @@ class DriveSyncManager(
 
                 val uploadResp = if (remoteFile == null) {
                     val metadataJson = """{"name":"$SNAPSHOT_FILENAME","parents":["appDataFolder"]}"""
-                    val metadataPart = MultipartBody.Part.createFormData(
-                        "metadata",
-                        null,
-                        metadataJson.toRequestBody(jsonMediaType)
-                    )
-                    val mediaPart = MultipartBody.Part.createFormData(
-                        "file",
-                        SNAPSHOT_FILENAME,
-                        mediaBody
-                    )
-                    driveApi.createMultipartFile(bearer, metadataPart, mediaPart)
+                    val relatedBody = MultipartBody.Builder()
+                        .setType("multipart/related".toMediaType())
+                        .addPart(metadataJson.toRequestBody(jsonMediaType))
+                        .addPart(mediaBody)
+                        .build()
+                    driveApi.createMultipartFile(bearer, relatedBody)
                 } else {
                     driveApi.updateFileMedia(bearer, remoteFile.id, mediaBody)
                 }
 
                 if (!uploadResp.isSuccessful) {
+                    val reason = extractDriveErrorDetail(uploadResp.errorBody()?.string())
+                    val suffix = reason?.let { ": $it" } ?: "."
                     return@withContext SyncOperationResult.Error(
-                        "Unable to upload backup to Drive (${uploadResp.code()})."
+                        "Unable to upload backup to Drive (${uploadResp.code()})$suffix"
                     )
                 }
             }

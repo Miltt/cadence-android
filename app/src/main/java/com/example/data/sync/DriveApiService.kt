@@ -92,12 +92,10 @@ interface DriveApiService {
         @Path("fileId") fileId: String
     ): Response<ResponseBody>
 
-    @Multipart
     @POST("upload/drive/v3/files?uploadType=multipart")
     suspend fun createMultipartFile(
         @Header("Authorization") bearerToken: String,
-        @Part metadata: MultipartBody.Part,
-        @Part media: MultipartBody.Part
+        @Body body: RequestBody
     ): Response<DriveFileMeta>
 
     @PATCH("upload/drive/v3/files/{fileId}?uploadType=media")

@@ -448,18 +448,28 @@ class CadenceViewModel(
         _pendingConsentIntent.value = null
     }
 
-    fun onDriveConsentResult(resultIntent: Intent?) {
-        val token = driveSyncManager.extractTokenFromConsentResult(resultIntent)
-        if (token.isNullOrBlank()) {
-            _syncUiState.value = SyncUiState.Feedback(
-                "Google Drive access was not granted.",
-                isError = true
-            )
-            return
+    fun onDriveConsentResult(resultCode: Int, resultIntent: Intent?) {
+        when (val outcome = driveSyncManager.extractAuthorizationFromConsentResult(resultCode, resultIntent)) {
+            is DriveAuthOutcome.Authorized -> {
+                viewModelScope.launch {
+                    executeDriveSync(outcome.accessToken, pendingRestoreOnly)
+                }
+            }
+            is DriveAuthOutcome.Error -> {
+                _syncUiState.value = SyncUiState.Feedback(outcome.message, isError = true)
+            }
+            is DriveAuthOutcome.NeedsConsent -> {
+                _pendingConsentIntent.value = outcome.pendingIntent
+            }
         }
-        viewModelScope.launch {
-            executeDriveSync(token, pendingRestoreOnly)
-        }
+    }
+
+    fun onDriveConsentLaunchFailed(reason: String?) {
+        _syncUiState.value = SyncUiState.Feedback(
+            reason?.takeIf { it.isNotBlank() }
+                ?: "Could not open Google Drive authorization dialog.",
+            isError = true
+        )
     }
 
     private suspend fun executeDriveSync(accessToken: String, restoreOnly: Boolean) {
@@ -707,6 +717,17 @@ class CadenceViewModel(
                 "Biometric unlock enabled"
             } else {
                 "Biometric unlock disabled"
+            }
+        }
+    }
+
+    fun setAllowScreenshots(allowed: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAllowScreenshots(allowed)
+            _snackbarMessage.value = if (allowed) {
+                "Screenshots enabled"
+            } else {
+                "Screenshots blocked while App Lock is on"
             }
         }
     }

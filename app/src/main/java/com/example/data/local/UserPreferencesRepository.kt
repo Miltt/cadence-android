@@ -35,6 +35,7 @@ data class UserPreferences(
     val pinHash: String? = null,
     val pinSalt: String? = null,
     val biometricUnlockEnabled: Boolean = false,
+    val allowScreenshots: Boolean = false,
     val failedPinAttempts: Int = 0,
     val lockoutUntilEpochMs: Long = 0L,
     val exchangeRatesFromUsd: Map<String, Double> = CurrencyCatalog.defaultRatesFromUsd,
@@ -66,6 +67,7 @@ class UserPreferencesRepository(private val context: Context) {
         val PIN_HASH = stringPreferencesKey("pin_hash")
         val PIN_SALT = stringPreferencesKey("pin_salt")
         val BIOMETRIC_UNLOCK_ENABLED = booleanPreferencesKey("biometric_unlock_enabled")
+        val ALLOW_SCREENSHOTS = booleanPreferencesKey("allow_screenshots")
         val FAILED_PIN_ATTEMPTS = intPreferencesKey("failed_pin_attempts")
         val LOCKOUT_UNTIL_MS = longPreferencesKey("lockout_until_ms")
         val EXCHANGE_RATES_JSON = stringPreferencesKey("exchange_rates_json")
@@ -100,6 +102,7 @@ class UserPreferencesRepository(private val context: Context) {
             pinHash = hash,
             pinSalt = salt,
             biometricUnlockEnabled = lockEnabled && (prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] ?: false),
+            allowScreenshots = prefs[Keys.ALLOW_SCREENSHOTS] ?: false,
             failedPinAttempts = prefs[Keys.FAILED_PIN_ATTEMPTS] ?: 0,
             lockoutUntilEpochMs = prefs[Keys.LOCKOUT_UNTIL_MS] ?: 0L,
             exchangeRatesFromUsd = mergedRates,
@@ -198,6 +201,12 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun setBiometricUnlockEnabled(enabled: Boolean) {
         context.cadenceDataStore.edit { prefs ->
             prefs[Keys.BIOMETRIC_UNLOCK_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAllowScreenshots(allowed: Boolean) {
+        context.cadenceDataStore.edit { prefs ->
+            prefs[Keys.ALLOW_SCREENSHOTS] = allowed
         }
     }
 
