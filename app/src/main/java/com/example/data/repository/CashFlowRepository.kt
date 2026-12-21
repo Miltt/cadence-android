@@ -17,11 +17,16 @@ class CashFlowRepository(
     private val dao: RecurringEntryDao
 ) {
     /**
-     * Version 1 UI strictly observes EXPENSE entries.
-     * INCOME entries are already supported at the schema and sync level for v2 cashflow expansion.
+     * All active non-deleted entries (both EXPENSE and INCOME) for unified cashflow tracking.
      */
+    val allEntriesFlow: Flow<List<RecurringEntry>> =
+        dao.observeAllActiveEntries()
+
     val expensesFlow: Flow<List<RecurringEntry>> =
         dao.observeEntriesByFlowType(CashFlowType.EXPENSE)
+
+    val incomeFlow: Flow<List<RecurringEntry>> =
+        dao.observeEntriesByFlowType(CashFlowType.INCOME)
 
     fun observeEntryById(id: Long): Flow<RecurringEntry?> = dao.observeEntryById(id)
 
@@ -30,7 +35,12 @@ class CashFlowRepository(
     suspend fun getAllActiveEntries(): List<RecurringEntry> = dao.getAllActiveSnapshots()
 
     suspend fun saveEntry(entry: RecurringEntry): Long {
-        val stamped = entry.copy(updatedAtEpochMs = System.currentTimeMillis())
+        val sanitized = if (entry.isIncome) {
+            entry.copy(remindersEnabled = false, trialEndDateEpochDay = null)
+        } else {
+            entry
+        }
+        val stamped = sanitized.copy(updatedAtEpochMs = System.currentTimeMillis())
         return if (stamped.id == 0L) {
             dao.insert(stamped)
         } else {
@@ -58,6 +68,7 @@ class CashFlowRepository(
     }
 
     suspend fun markPaidAndAdvance(entry: RecurringEntry) {
+        if (entry.isOneTime) return
         val currentNext = RenewalCalculator.nextUpcomingDate(entry)
         val advanced = RenewalCalculator.advanceOneCycle(
             date = currentNext,

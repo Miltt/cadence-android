@@ -10,13 +10,104 @@ enum class CashFlowType {
     INCOME
 }
 
-enum class EntrySubtype {
-    SUBSCRIPTION,
-    FREE_TRIAL,
-    RECURRING_BILL,
-    SALARY,
-    FREELANCE,
-    OTHER_INCOME
+enum class IncomeGroup(val displayName: String) {
+    EARNED("Earned (Active)"),
+    PORTFOLIO("Portfolio (Investment)"),
+    PASSIVE("Passive"),
+    TRANSFERS("Transfers & Other")
+}
+
+enum class EntrySubtype(
+    val displayName: String = "",
+    val description: String = "",
+    val incomeGroup: IncomeGroup? = null,
+    val defaultColorHex: Long = 0xFF2EE59D
+) {
+    SUBSCRIPTION("Subscription"),
+    FREE_TRIAL("Free Trial"),
+    RECURRING_BILL("Recurring Bill"),
+
+    // Earned (Active) Income
+    SALARY(
+        displayName = "Salary & Wages",
+        description = "Regular paychecks or hourly pay from employment",
+        incomeGroup = IncomeGroup.EARNED,
+        defaultColorHex = 0xFF2EE59D
+    ),
+    BONUS_COMMISSION(
+        displayName = "Bonuses, Tips & Commissions",
+        description = "Extra pay tied to sales, performance, or customer tips",
+        incomeGroup = IncomeGroup.EARNED,
+        defaultColorHex = 0xFF34D399
+    ),
+    FREELANCE(
+        displayName = "Self-Employment / Business",
+        description = "Freelancing, consulting, or business profit after expenses",
+        incomeGroup = IncomeGroup.EARNED,
+        defaultColorHex = 0xFF10B981
+    ),
+
+    // Portfolio (Investment) Income
+    CAPITAL_GAINS(
+        displayName = "Capital Gains",
+        description = "Profit from selling stocks, ETFs, or property",
+        incomeGroup = IncomeGroup.PORTFOLIO,
+        defaultColorHex = 0xFF38BDF8
+    ),
+    DIVIDENDS(
+        displayName = "Dividends",
+        description = "Profit payouts companies share with stockholders",
+        incomeGroup = IncomeGroup.PORTFOLIO,
+        defaultColorHex = 0xFF0EA5E9
+    ),
+    INTEREST(
+        displayName = "Interest",
+        description = "Returns from savings accounts, bonds, or fixed deposits",
+        incomeGroup = IncomeGroup.PORTFOLIO,
+        defaultColorHex = 0xFF06B6D4
+    ),
+
+    // Passive Income
+    RENTAL(
+        displayName = "Rental Income",
+        description = "Payments from tenants renting property or equipment",
+        incomeGroup = IncomeGroup.PASSIVE,
+        defaultColorHex = 0xFFA78BFA
+    ),
+    ROYALTIES(
+        displayName = "Royalties",
+        description = "Payments for creative work, patents, or intellectual property",
+        incomeGroup = IncomeGroup.PASSIVE,
+        defaultColorHex = 0xFF8B5CF6
+    ),
+    PASSIVE_OTHER(
+        displayName = "Other Passive Streams",
+        description = "Silent partnerships, digital products, or affiliate earnings",
+        incomeGroup = IncomeGroup.PASSIVE,
+        defaultColorHex = 0xFFC084FC
+    ),
+
+    // Government, Transfers & One-off Payouts
+    BENEFITS_TRANSFER(
+        displayName = "Pensions, Benefits & Payouts",
+        description = "Government benefits, pensions, social support, or insurance payouts",
+        incomeGroup = IncomeGroup.TRANSFERS,
+        defaultColorHex = 0xFFF59E0B
+    ),
+    OTHER_INCOME(
+        displayName = "Other Income",
+        description = "Miscellaneous or one-off cash inflows",
+        incomeGroup = IncomeGroup.TRANSFERS,
+        defaultColorHex = 0xFF94A3B8
+    );
+
+    val isIncomeType: Boolean
+        get() = incomeGroup != null
+
+    companion object {
+        val incomeTypes: List<EntrySubtype>
+            get() = entries.filter { it.incomeGroup != null }
+    }
 }
 
 enum class BillingCycle(val label: String, val shortLabel: String) {
@@ -24,7 +115,8 @@ enum class BillingCycle(val label: String, val shortLabel: String) {
     MONTHLY("Monthly", "/mo"),
     QUARTERLY("Quarterly", "/qtr"),
     YEARLY("Yearly", "/yr"),
-    CUSTOM_DAYS("Custom", "/cyc")
+    CUSTOM_DAYS("Custom", "/cyc"),
+    ONE_TIME("One-off", "once")
 }
 
 enum class EntryStatus {
@@ -139,11 +231,20 @@ data class RecurringEntry(
     val updatedAtEpochMs: Long = System.currentTimeMillis(),
     val isDeleted: Boolean = false
 ) {
+    val isIncome: Boolean
+        get() = flowType == CashFlowType.INCOME
+
+    val isOneTime: Boolean
+        get() = billingCycle == BillingCycle.ONE_TIME
+
     val isFreeTrial: Boolean
-        get() = entrySubtype == EntrySubtype.FREE_TRIAL && trialEndDateEpochDay != null
+        get() = !isIncome && entrySubtype == EntrySubtype.FREE_TRIAL && trialEndDateEpochDay != null
 
     val effectiveNextDateEpochDay: Long
         get() = if (isFreeTrial) trialEndDateEpochDay ?: nextBillingDateEpochDay else nextBillingDateEpochDay
+
+    val displayCategoryLabel: String
+        get() = if (isIncome) entrySubtype.displayName.ifBlank { "Income" } else category.displayName
 }
 
 class CadenceTypeConverters {

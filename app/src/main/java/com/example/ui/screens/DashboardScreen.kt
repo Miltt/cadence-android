@@ -70,6 +70,7 @@ import com.example.data.model.RecurringEntry
 import com.example.domain.CurrencyConverter
 import com.example.domain.RenewalCalculator
 import com.example.ui.DashboardUiState
+import com.example.ui.FlowFilter
 import com.example.ui.SubscriptionFilter
 import com.example.ui.SubscriptionSort
 import com.example.ui.SummaryPeriod
@@ -83,6 +84,7 @@ import com.example.ui.theme.MonoMetricTextStyle
 fun DashboardScreen(
     uiState: DashboardUiState,
     onSelectSummaryPeriod: (SummaryPeriod) -> Unit,
+    onSelectFlowFilter: (FlowFilter) -> Unit,
     onSelectFilter: (SubscriptionFilter) -> Unit,
     onSelectSort: (SubscriptionSort) -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -132,9 +134,18 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
+                            val headerSubtitle = buildString {
+                                if (uiState.hasIncome) {
+                                    append("${uiState.expenseCount} expense(s) • ${uiState.incomeCount} income")
+                                } else {
+                                    append("${uiState.activeCount} active")
+                                }
+                                if (uiState.trialCount > 0) {
+                                    append(" • ${uiState.trialCount} trial(s)")
+                                }
+                            }
                             Text(
-                                text = "${uiState.activeCount} active" +
-                                    if (uiState.trialCount > 0) " • ${uiState.trialCount} trial(s)" else "",
+                                text = headerSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -262,11 +273,74 @@ fun DashboardScreen(
                     }
                 }
 
+                item(key = "flow_filter_row") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(12.dp)
+                            )
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        FlowFilter.entries.forEach { flow ->
+                            val selected = uiState.flowFilter == flow
+                            Surface(
+                                onClick = { onSelectFlowFilter(flow) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("flow_filter_chip_${flow.name.lowercase()}"),
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (selected) {
+                                    when (flow) {
+                                        FlowFilter.INCOME -> MaterialTheme.colorScheme.primaryContainer
+                                        FlowFilter.EXPENSES -> MaterialTheme.colorScheme.secondaryContainer
+                                        FlowFilter.ALL -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    }
+                                } else {
+                                    Color.Transparent
+                                }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = flow.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) {
+                                            when (flow) {
+                                                FlowFilter.INCOME -> MaterialTheme.colorScheme.primary
+                                                FlowFilter.EXPENSES -> MaterialTheme.colorScheme.secondary
+                                                FlowFilter.ALL -> MaterialTheme.colorScheme.onSurface
+                                            }
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item(key = "filter_row") {
+                    val statusFilters = remember(uiState.flowFilter) {
+                        if (uiState.flowFilter == FlowFilter.INCOME) {
+                            SubscriptionFilter.entries.filter { it != SubscriptionFilter.TRIALS }
+                        } else {
+                            SubscriptionFilter.entries
+                        }
+                    }
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(SubscriptionFilter.entries) { filter ->
+                        items(statusFilters) { filter ->
                             val selected = uiState.filter == filter
                             FilterChip(
                                 selected = selected,
@@ -299,7 +373,11 @@ fun DashboardScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "No subscriptions match this filter",
+                                    text = when (uiState.flowFilter) {
+                                        FlowFilter.INCOME -> "No income entries match this filter"
+                                        FlowFilter.EXPENSES -> "No subscriptions match this filter"
+                                        FlowFilter.ALL -> "No entries match this filter"
+                                    },
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -333,21 +411,66 @@ private fun HeroSpendingCard(
     val secondaryGlow = MaterialTheme.colorScheme.secondary
     val baseCard = MaterialTheme.colorScheme.surfaceContainer
 
-    val displayedAmountCents = when (uiState.summaryPeriod) {
-        SummaryPeriod.MONTHLY -> uiState.monthlyTotalCents
-        SummaryPeriod.YEARLY -> uiState.yearlyTotalCents
-        SummaryPeriod.REMAINING_MONTH -> uiState.remainingMonthCents
+    val showNetMode = uiState.hasIncome && uiState.flowFilter == FlowFilter.ALL
+    val showIncomeMode = uiState.flowFilter == FlowFilter.INCOME
+
+    val displayedAmountCents = when {
+        showNetMode -> when (uiState.summaryPeriod) {
+            SummaryPeriod.MONTHLY -> uiState.netMonthlyCents
+            SummaryPeriod.YEARLY -> uiState.netYearlyCents
+            SummaryPeriod.REMAINING_MONTH -> uiState.netRemainingMonthCents
+        }
+        showIncomeMode -> when (uiState.summaryPeriod) {
+            SummaryPeriod.MONTHLY -> uiState.incomeMonthlyCents
+            SummaryPeriod.YEARLY -> uiState.incomeYearlyCents
+            SummaryPeriod.REMAINING_MONTH -> uiState.incomeRemainingMonthCents
+        }
+        else -> when (uiState.summaryPeriod) {
+            SummaryPeriod.MONTHLY -> uiState.expenseMonthlyCents
+            SummaryPeriod.YEARLY -> uiState.expenseYearlyCents
+            SummaryPeriod.REMAINING_MONTH -> uiState.expenseRemainingMonthCents
+        }
     }
 
-    val baseCaption = when (uiState.summaryPeriod) {
-        SummaryPeriod.MONTHLY -> "Normalized monthly commitment"
-        SummaryPeriod.YEARLY -> "Projected 12-month total"
-        SummaryPeriod.REMAINING_MONTH -> "Due from today to month end"
+    val periodIncomeCents = when (uiState.summaryPeriod) {
+        SummaryPeriod.MONTHLY -> uiState.incomeMonthlyCents
+        SummaryPeriod.YEARLY -> uiState.incomeYearlyCents
+        SummaryPeriod.REMAINING_MONTH -> uiState.incomeRemainingMonthCents
+    }
+    val periodExpenseCents = when (uiState.summaryPeriod) {
+        SummaryPeriod.MONTHLY -> uiState.expenseMonthlyCents
+        SummaryPeriod.YEARLY -> uiState.expenseYearlyCents
+        SummaryPeriod.REMAINING_MONTH -> uiState.expenseRemainingMonthCents
+    }
+
+    val baseCaption = when {
+        showNetMode -> when (uiState.summaryPeriod) {
+            SummaryPeriod.MONTHLY -> "Net monthly cash flow (incl. one-offs)"
+            SummaryPeriod.YEARLY -> "Projected net cash flow this year"
+            SummaryPeriod.REMAINING_MONTH -> "Net cash flow left this month"
+        }
+        showIncomeMode -> when (uiState.summaryPeriod) {
+            SummaryPeriod.MONTHLY -> "Monthly income (incl. this month's payouts)"
+            SummaryPeriod.YEARLY -> "Projected income this year"
+            SummaryPeriod.REMAINING_MONTH -> "Income expected through month end"
+        }
+        else -> when (uiState.summaryPeriod) {
+            SummaryPeriod.MONTHLY -> "Normalized monthly commitment"
+            SummaryPeriod.YEARLY -> "Projected 12-month total"
+            SummaryPeriod.REMAINING_MONTH -> "Due from today to month end"
+        }
     }
     val caption = if (uiState.hasMixedCurrencies) {
         "$baseCaption • Converted to ${uiState.currencyCode}"
     } else {
         baseCaption
+    }
+
+    val heroAmountColor = when {
+        showNetMode && displayedAmountCents > 0L -> MaterialTheme.colorScheme.primary
+        showNetMode && displayedAmountCents < 0L -> MaterialTheme.colorScheme.error
+        showIncomeMode && displayedAmountCents > 0L -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
     }
 
     Surface(
@@ -412,13 +535,18 @@ private fun HeroSpendingCard(
             Spacer(modifier = Modifier.height(18.dp))
 
             AnimatedContent(
-                targetState = displayedAmountCents,
+                targetState = Triple(displayedAmountCents, showNetMode, showIncomeMode),
                 label = "hero_total_anim"
-            ) { cents ->
+            ) { (cents, netMode, incomeMode) ->
+                val text = when {
+                    netMode -> RenewalCalculator.formatSignedCurrency(cents, uiState.currencyCode)
+                    incomeMode && cents > 0L -> "+${RenewalCalculator.formatCurrency(cents, uiState.currencyCode)}"
+                    else -> RenewalCalculator.formatCurrency(cents, uiState.currencyCode)
+                }
                 Text(
-                    text = RenewalCalculator.formatCurrency(cents, uiState.currencyCode),
+                    text = text,
                     style = MaterialTheme.typography.displayMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = heroAmountColor,
                     modifier = Modifier.testTag("hero_total_amount")
                 )
             }
@@ -430,6 +558,60 @@ private fun HeroSpendingCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (showNetMode) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Income",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "+${RenewalCalculator.formatCurrency(periodIncomeCents, uiState.currencyCode)}",
+                            style = MonoMetricTextStyle.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Expenses",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "-${RenewalCalculator.formatCurrency(periodExpenseCents, uiState.currencyCode)}",
+                            style = MonoMetricTextStyle.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (uiState.summaryPeriod == SummaryPeriod.MONTHLY && uiState.savingsRatePercent != null) {
+                        val rate = uiState.savingsRatePercent
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Saved",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "$rate%",
+                                style = MonoMetricTextStyle.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (rate >= 0) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -510,9 +692,16 @@ fun SubscriptionListCard(
     converter: CurrencyConverter? = null
 ) {
     val isPaused = entry.status == EntryStatus.PAUSED
+    val isIncome = entry.isIncome
+    val isOneTime = entry.isOneTime
     val nextDate = RenewalCalculator.nextUpcomingDate(entry)
     val days = RenewalCalculator.daysUntilNextCharge(entry)
-    val countdown = RenewalCalculator.formatCountdownLabel(days, entry.isFreeTrial)
+    val countdown = RenewalCalculator.formatCountdownLabel(
+        daysUntil = days,
+        isTrial = entry.isFreeTrial,
+        isIncome = isIncome,
+        isOneTime = isOneTime
+    )
 
     CadenceCard(
         onClick = onClick,
@@ -548,7 +737,7 @@ fun SubscriptionListCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 val meta = buildString {
-                    append(entry.category.displayName)
+                    append(entry.displayCategoryLabel)
                     if (entry.paymentMethodLabel.isNotBlank()) {
                         append(" • ")
                         append(entry.paymentMethodLabel)
@@ -570,7 +759,8 @@ fun SubscriptionListCard(
                         label = countdown,
                         daysUntil = days,
                         isTrial = entry.isFreeTrial,
-                        isPaused = isPaused
+                        isPaused = isPaused,
+                        isIncome = isIncome
                     )
                     if (!isPaused) {
                         Text(
@@ -583,24 +773,26 @@ fun SubscriptionListCard(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Column(horizontalAlignment = Alignment.End) {
+                val amountStr = RenewalCalculator.formatCurrency(entry.amountCents, entry.currencyCode)
                 Text(
-                    text = RenewalCalculator.formatCurrency(entry.amountCents, entry.currencyCode),
+                    text = if (isIncome) "+$amountStr" else amountStr,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (isPaused) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
+                    color = when {
+                        isPaused -> MaterialTheme.colorScheme.onSurfaceVariant
+                        isIncome -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurface
                     }
                 )
                 Text(
-                    text = entry.billingCycle.shortLabel,
+                    text = if (isOneTime) "One-off" else entry.billingCycle.shortLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (converter != null && !entry.currencyCode.equals(mainCurrency, ignoreCase = true)) {
                     val converted = converter.convertCents(entry.amountCents, entry.currencyCode, mainCurrency)
+                    val convPrefix = if (isIncome) "+" else ""
                     Text(
-                        text = "≈ ${RenewalCalculator.formatCurrency(converted, mainCurrency)}",
+                        text = "≈ $convPrefix${RenewalCalculator.formatCurrency(converted, mainCurrency)}",
                         style = MonoChipTextStyle,
                         color = MaterialTheme.colorScheme.primary
                     )

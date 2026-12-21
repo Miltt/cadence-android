@@ -79,14 +79,24 @@ fun CalendarScreen(
         map
     }
 
-    val monthTotalCents = remember(dayToEntries, currencyCode, converter) {
-        dayToEntries.values.flatten().sumOf {
+    val flatMonthEntries = remember(dayToEntries) { dayToEntries.values.flatten() }
+    val monthExpenseCents = remember(flatMonthEntries, currencyCode, converter) {
+        flatMonthEntries.filter { !it.isIncome }.sumOf {
             converter.convertCents(it.amountCents, it.currencyCode, currencyCode)
         }
     }
+    val monthIncomeCents = remember(flatMonthEntries, currencyCode, converter) {
+        flatMonthEntries.filter { it.isIncome }.sumOf {
+            converter.convertCents(it.amountCents, it.currencyCode, currencyCode)
+        }
+    }
+    val monthHasIncome = monthIncomeCents > 0L
 
     val selectedDayEntries = dayToEntries[selectedDate].orEmpty()
-    val selectedDayTotal = selectedDayEntries.sumOf {
+    val selectedDayExpense = selectedDayEntries.filter { !it.isIncome }.sumOf {
+        converter.convertCents(it.amountCents, it.currencyCode, currencyCode)
+    }
+    val selectedDayIncome = selectedDayEntries.filter { it.isIncome }.sumOf {
         converter.convertCents(it.amountCents, it.currencyCode, currencyCode)
     }
 
@@ -105,22 +115,47 @@ fun CalendarScreen(
             item(key = "cal_header") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.calendar_title),
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        Text(
-                            text = "${stringResource(R.string.calendar_month_total)}: ${
-                                RenewalCalculator.formatCurrency(monthTotalCents, currencyCode)
-                            }",
-                            style = MonoMetricTextStyle,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        if (monthHasIncome) {
+                            val netCents = monthIncomeCents - monthExpenseCents
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 2.dp)
+                            ) {
+                                Text(
+                                    text = "+${RenewalCalculator.formatCompactCurrency(monthIncomeCents, currencyCode)}",
+                                    style = MonoMetricTextStyle,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "-${RenewalCalculator.formatCompactCurrency(monthExpenseCents, currencyCode)}",
+                                    style = MonoMetricTextStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = "Net ${RenewalCalculator.formatSignedCurrency(netCents, currencyCode)}",
+                                    style = MonoMetricTextStyle.copy(fontWeight = FontWeight.Bold),
+                                    color = if (netCents >= 0L) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.error
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "${stringResource(R.string.calendar_month_total)}: ${
+                                    RenewalCalculator.formatCurrency(monthExpenseCents, currencyCode)
+                                }",
+                                style = MonoMetricTextStyle,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                     TextButton(
                         onClick = onJumpToday,
@@ -203,12 +238,15 @@ fun CalendarScreen(
                                             val isToday = date == today
                                             val hasTrial = dayItems.any { it.isFreeTrial }
 
+                                            val incomeDotColor = MaterialTheme.colorScheme.primary
                                             CalendarDayCell(
                                                 dayNumber = dayNumber,
                                                 isSelected = isSelected,
                                                 isToday = isToday,
                                                 hasTrial = hasTrial,
-                                                dotColors = dayItems.take(3).map { Color(it.colorHex) },
+                                                dotColors = dayItems.take(3).map { item ->
+                                                    if (item.isIncome) incomeDotColor else Color(item.colorHex)
+                                                },
                                                 onClick = { onSelectDate(date) },
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -240,12 +278,26 @@ fun CalendarScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    if (selectedDayTotal > 0L) {
-                        Text(
-                            text = RenewalCalculator.formatCurrency(selectedDayTotal, currencyCode),
-                            style = MonoMetricTextStyle,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (selectedDayIncome > 0L) {
+                            Text(
+                                text = "+${RenewalCalculator.formatCurrency(selectedDayIncome, currencyCode)}",
+                                style = MonoMetricTextStyle,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (selectedDayExpense > 0L) {
+                            Text(
+                                text = if (selectedDayIncome > 0L) {
+                                    "-${RenewalCalculator.formatCurrency(selectedDayExpense, currencyCode)}"
+                                } else {
+                                    RenewalCalculator.formatCurrency(selectedDayExpense, currencyCode)
+                                },
+                                style = MonoMetricTextStyle,
+                                color = if (selectedDayIncome > 0L) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }

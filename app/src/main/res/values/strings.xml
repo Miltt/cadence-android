@@ -72,23 +72,46 @@
     <string name="detail_trial_ends">Trial ends</string>
     <string name="detail_reminder">Alert schedule</string>
     <string name="detail_payment">Payment method</string>
+    <string name="detail_deposit_account">Deposit account</string>
     <string name="detail_notes">Notes</string>
+    <string name="detail_income_title">Income Details</string>
+    <string name="detail_mark_received">Mark Received &amp; Advance</string>
+    <string name="detail_next_payday">Next payday</string>
+    <string name="detail_payout_date">Payout date</string>
+    <string name="detail_one_time_amount">One-off amount</string>
 
     <!-- Calendar -->
-    <string name="calendar_title">Renewal Calendar</string>
+    <string name="calendar_title">Cash Flow Calendar</string>
     <string name="calendar_today">Today</string>
     <string name="calendar_month_total">Month total</string>
-    <string name="calendar_no_renewals_day">No renewals scheduled on this date</string>
+    <string name="calendar_no_renewals_day">No renewals or payouts scheduled on this date</string>
     <string name="calendar_prev_month">Previous month</string>
     <string name="calendar_next_month">Next month</string>
 
     <!-- Insights -->
-    <string name="insights_title">Spending Insights</string>
-    <string name="insights_by_category">By Category</string>
+    <string name="insights_title">Cash Flow Insights</string>
+    <string name="insights_cashflow_summary">Monthly Cash Flow</string>
+    <string name="insights_by_category">Expenses by Category</string>
+    <string name="insights_income_by_group">Income Breakdown</string>
     <string name="insights_forecast">6-Month Commitment Forecast</string>
+    <string name="insights_cashflow_forecast">6-Month Cash Flow Forecast</string>
     <string name="insights_cycle_split">Billing Cycle Breakdown</string>
     <string name="insights_top_subscriptions">Top Subscriptions</string>
-    <string name="insights_empty">Add active subscriptions to unlock category charts and your 6-month renewal forecast.</string>
+    <string name="insights_top_income">Top Income Sources</string>
+    <string name="insights_empty">Add active subscriptions or income sources to unlock category charts and your 6-month forecast.</string>
+
+    <!-- Editor Income labels -->
+    <string name="editor_add_income_title">New Income</string>
+    <string name="editor_edit_income_title">Edit Income</string>
+    <string name="editor_income_name">Income source</string>
+    <string name="editor_income_type">Income type</string>
+    <string name="editor_income_schedule">Frequency</string>
+    <string name="editor_next_payday">Next payday</string>
+    <string name="editor_payout_date">Payout date</string>
+    <string name="editor_deposit_account">Deposit account (optional)</string>
+    <string name="editor_deposit_account_hint">e.g. Checking ••4242, Brokerage</string>
+    <string name="editor_save_income">Save Income</string>
+    <string name="editor_error_income_name">Please enter an income source</string>
 
     <!-- Settings & Sync -->
     <string name="settings_title">Settings</string>
@@ -121,7 +144,7 @@
     <string name="settings_rates_offline">Using bundled offline exchange rates</string>
     <string name="editor_currency">Currency</string>
     <string name="detail_currency">Billing currency</string>
-    <string name="settings_future_note">Cashflow-ready data model active — structured for future recurring income tracking.</string>
+    <string name="settings_future_note">Local-first cash flow tracker — subscriptions, recurring income, and one-off payouts sync privately via Google Drive.</string>
 
     <!-- Notifications -->
     <string name="channel_renewals_name">Upcoming Renewals</string>

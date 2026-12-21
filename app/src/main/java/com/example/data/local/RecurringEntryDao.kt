@@ -21,6 +21,15 @@ interface RecurringEntryDao {
     )
     fun observeEntriesByFlowType(flowType: CashFlowType): Flow<List<RecurringEntry>>
 
+    @Query(
+        """
+        SELECT * FROM recurring_entries
+        WHERE isDeleted = 0
+        ORDER BY nextBillingDateEpochDay ASC
+        """
+    )
+    fun observeAllActiveEntries(): Flow<List<RecurringEntry>>
+
     @Query("SELECT * FROM recurring_entries WHERE id = :id AND isDeleted = 0 LIMIT 1")
     fun observeEntryById(id: Long): Flow<RecurringEntry?>
 

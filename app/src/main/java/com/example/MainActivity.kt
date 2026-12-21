@@ -214,7 +214,7 @@ fun CadenceApp(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val dashboardState by viewModel.dashboardUiState.collectAsStateWithLifecycle()
-    val allExpenses by viewModel.allExpenses.collectAsStateWithLifecycle()
+    val allEntries by viewModel.allEntries.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val calendarMonth by viewModel.calendarMonth.collectAsStateWithLifecycle()
     val selectedCalendarDate by viewModel.selectedCalendarDate.collectAsStateWithLifecycle()
@@ -423,6 +423,7 @@ fun CadenceApp(
                         DashboardScreen(
                             uiState = dashboardState,
                             onSelectSummaryPeriod = viewModel::setSummaryPeriod,
+                            onSelectFlowFilter = viewModel::setFlowFilter,
                             onSelectFilter = viewModel::setFilter,
                             onSelectSort = viewModel::setSort,
                             onSearchQueryChange = viewModel::setSearchQuery,
@@ -441,7 +442,7 @@ fun CadenceApp(
 
                     composable<CalendarRoute> {
                         CalendarScreen(
-                            entries = allExpenses,
+                            entries = allEntries,
                             currentMonth = calendarMonth,
                             selectedDate = selectedCalendarDate,
                             currencyCode = preferences.defaultCurrency,
@@ -458,7 +459,7 @@ fun CadenceApp(
 
                     composable<InsightsRoute> {
                         InsightsScreen(
-                            entries = allExpenses,
+                            entries = allEntries,
                             selectedCategory = selectedInsightCategory,
                             currencyCode = preferences.defaultCurrency,
                             converter = currencyConverter,

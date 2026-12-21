@@ -86,6 +86,7 @@ import com.example.data.model.BillingCycle
 import com.example.data.model.CashFlowType
 import com.example.data.model.EntryStatus
 import com.example.data.model.EntrySubtype
+import com.example.data.model.IncomeGroup
 import com.example.data.model.RecurringEntry
 import com.example.data.model.SubscriptionCategory
 import com.example.domain.CurrencyCatalog
@@ -96,6 +97,7 @@ import com.example.ui.components.CadenceCard
 import com.example.ui.components.CurrencyPickerDialog
 import com.example.ui.components.ServiceAvatarBadge
 import com.example.ui.components.categoryIcon
+import com.example.ui.components.incomeSubtypeIcon
 import com.example.ui.theme.MonoChipTextStyle
 import java.time.Instant
 import java.time.LocalDate
@@ -121,6 +123,8 @@ fun SubscriptionEditorScreen(
 ) {
     val isEditing = existingEntry != null
 
+    var flowType by remember { mutableStateOf(CashFlowType.EXPENSE) }
+    var incomeSubtype by remember { mutableStateOf(EntrySubtype.SALARY) }
     var name by remember { mutableStateOf("") }
     var catalogKey by remember { mutableStateOf<String?>(null) }
     var amountText by remember { mutableStateOf("") }
@@ -137,6 +141,7 @@ fun SubscriptionEditorScreen(
     var remindersEnabled by remember { mutableStateOf(true) }
     var reminderDaysBefore by remember { mutableIntStateOf(defaultReminderDays) }
     var colorHex by remember { mutableLongStateOf(PopularServiceCatalog.accentPalette.first()) }
+    var userPickedColor by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
 
     var catalogSearch by remember { mutableStateOf("") }
@@ -149,6 +154,8 @@ fun SubscriptionEditorScreen(
     var appliedLookupRef by remember { mutableStateOf<DiscoveredServiceInfo?>(null) }
     var selectedPlanIndex by remember { mutableIntStateOf(0) }
 
+    val isIncome = flowType == CashFlowType.INCOME
+
     val quickCurrencyCodes = remember(currencyCode, recentCurrencies) {
         CurrencyCatalog.quickSelectCodes(currencyCode, recentCurrencies)
     }
@@ -159,6 +166,10 @@ fun SubscriptionEditorScreen(
 
     LaunchedEffect(existingEntry) {
         if (existingEntry != null && !initialized) {
+            flowType = existingEntry.flowType
+            if (existingEntry.entrySubtype.isIncomeType) {
+                incomeSubtype = existingEntry.entrySubtype
+            }
             name = existingEntry.name
             catalogKey = existingEntry.catalogKey
             amountText = String.format(Locale.US, "%.2f", existingEntry.amountCents / 100.0)
@@ -176,6 +187,7 @@ fun SubscriptionEditorScreen(
             remindersEnabled = existingEntry.remindersEnabled
             reminderDaysBefore = existingEntry.reminderDaysBefore
             colorHex = existingEntry.colorHex
+            userPickedColor = true
             notes = existingEntry.notes
             initialized = true
         }
@@ -249,27 +261,37 @@ fun SubscriptionEditorScreen(
 
         val cents = (parsedAmount!! * 100.0).roundToLong()
         val customDays = customCycleDaysText.toIntOrNull()?.coerceIn(1, 3650) ?: 30
-        val normalizedSite = ServiceLogoHelper.normalizeWebsiteUrl(websiteUrl)
-        val resolvedLogo = ServiceLogoHelper.resolveLogoUrl(logoUrl, normalizedSite)
+        val normalizedSite = if (isIncome) "" else ServiceLogoHelper.normalizeWebsiteUrl(websiteUrl)
+        val resolvedLogo = if (isIncome) "" else ServiceLogoHelper.resolveLogoUrl(logoUrl, normalizedSite)
+        val resolvedSubtype = when {
+            isIncome -> incomeSubtype
+            isFreeTrial -> EntrySubtype.FREE_TRIAL
+            else -> EntrySubtype.SUBSCRIPTION
+        }
+        val resolvedCycle = if (!isIncome && billingCycle == BillingCycle.ONE_TIME) {
+            BillingCycle.MONTHLY
+        } else {
+            billingCycle
+        }
 
         val updated = (existingEntry ?: RecurringEntry(
             name = trimmedName,
             amountCents = cents,
             nextBillingDateEpochDay = nextBillingDate.toEpochDay()
         )).copy(
-            flowType = CashFlowType.EXPENSE,
-            entrySubtype = if (isFreeTrial) EntrySubtype.FREE_TRIAL else EntrySubtype.SUBSCRIPTION,
+            flowType = flowType,
+            entrySubtype = resolvedSubtype,
             name = trimmedName,
-            catalogKey = catalogKey,
+            catalogKey = if (isIncome) null else catalogKey,
             category = category,
             amountCents = cents,
             currencyCode = currencyCode,
-            billingCycle = billingCycle,
+            billingCycle = resolvedCycle,
             customCycleDays = customDays,
             nextBillingDateEpochDay = nextBillingDate.toEpochDay(),
-            trialEndDateEpochDay = if (isFreeTrial) trialEndDate.toEpochDay() else null,
+            trialEndDateEpochDay = if (!isIncome && isFreeTrial) trialEndDate.toEpochDay() else null,
             reminderDaysBefore = reminderDaysBefore,
-            remindersEnabled = remindersEnabled,
+            remindersEnabled = if (isIncome) false else remindersEnabled,
             status = existingEntry?.status ?: EntryStatus.ACTIVE,
             paymentMethodLabel = paymentMethod.trim(),
             colorHex = colorHex,
@@ -284,10 +306,14 @@ fun SubscriptionEditorScreen(
         topBar = {
             TopAppBar(
                 title = {
+                    val titleRes = when {
+                        isIncome && isEditing -> R.string.editor_edit_income_title
+                        isIncome -> R.string.editor_add_income_title
+                        isEditing -> R.string.editor_edit_title
+                        else -> R.string.editor_add_title
+                    }
                     Text(
-                        text = stringResource(
-                            if (isEditing) R.string.editor_edit_title else R.string.editor_add_title
-                        ),
+                        text = stringResource(titleRes),
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
@@ -333,13 +359,88 @@ fun SubscriptionEditorScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                item(key = "catalog_and_web_lookup") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            text = stringResource(R.string.editor_popular_services),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
+                item(key = "flow_type_toggle") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            CashFlowType.EXPENSE to "Expense",
+                            CashFlowType.INCOME to "Income"
+                        ).forEach { (type, label) ->
+                            val selected = flowType == type
+                            Surface(
+                                onClick = {
+                                    flowType = type
+                                    nameError = false
+                                    if (type == CashFlowType.INCOME) {
+                                        onClearServiceLookup()
+                                        if (!userPickedColor) {
+                                            colorHex = incomeSubtype.defaultColorHex
+                                        }
+                                    } else {
+                                        if (billingCycle == BillingCycle.ONE_TIME) {
+                                            billingCycle = BillingCycle.MONTHLY
+                                        }
+                                        if (!userPickedColor) {
+                                            colorHex = PopularServiceCatalog.accentPalette.first()
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("editor_flow_${type.name.lowercase()}"),
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) {
+                                    if (type == CashFlowType.INCOME) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.secondary
+                                    }
+                                } else {
+                                    Color.Transparent
+                                }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) {
+                                            if (type == CashFlowType.INCOME) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondary
+                                            }
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!isIncome) {
+                    item(key = "catalog_and_web_lookup") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = stringResource(R.string.editor_popular_services),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -544,6 +645,7 @@ fun SubscriptionEditorScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
 
@@ -559,11 +661,11 @@ fun SubscriptionEditorScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 ServiceAvatarBadge(
-                                    name = name.ifBlank { "S" },
+                                    name = name.ifBlank { if (isIncome) "I" else "S" },
                                     colorHex = colorHex,
                                     size = 52.dp,
-                                    logoUrl = logoUrl,
-                                    websiteUrl = websiteUrl
+                                    logoUrl = if (isIncome) "" else logoUrl,
+                                    websiteUrl = if (isIncome) "" else websiteUrl
                                 )
                                 OutlinedTextField(
                                     value = name,
@@ -574,10 +676,24 @@ fun SubscriptionEditorScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("editor_name_input"),
-                                    label = { Text(stringResource(R.string.editor_service_name)) },
+                                    label = {
+                                        Text(
+                                            stringResource(
+                                                if (isIncome) R.string.editor_income_name
+                                                else R.string.editor_service_name
+                                            )
+                                        )
+                                    },
                                     isError = nameError,
                                     supportingText = if (nameError) {
-                                        { Text(stringResource(R.string.editor_error_name)) }
+                                        {
+                                            Text(
+                                                stringResource(
+                                                    if (isIncome) R.string.editor_error_income_name
+                                                    else R.string.editor_error_name
+                                                )
+                                            )
+                                        }
                                     } else null,
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
@@ -585,34 +701,36 @@ fun SubscriptionEditorScreen(
                                 )
                             }
 
-                            OutlinedTextField(
-                                value = websiteUrl,
-                                onValueChange = { input ->
-                                    websiteUrl = input
-                                    logoUrl = ServiceLogoHelper.faviconUrlForWebsite(input).orEmpty()
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("editor_website_input"),
-                                label = { Text(stringResource(R.string.editor_website_url)) },
-                                placeholder = { Text(stringResource(R.string.editor_website_hint)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Language, contentDescription = null)
-                                },
-                                trailingIcon = if (websiteUrl.isNotBlank() && serviceLookupState !is ServiceLookupUiState.Loading) {
-                                    {
-                                        TextButton(
-                                            onClick = { onLookupDirectWebsite(websiteUrl) },
-                                            modifier = Modifier.testTag("fetch_url_metadata_button")
-                                        ) {
-                                            Text("Fetch")
+                            if (!isIncome) {
+                                OutlinedTextField(
+                                    value = websiteUrl,
+                                    onValueChange = { input ->
+                                        websiteUrl = input
+                                        logoUrl = ServiceLogoHelper.faviconUrlForWebsite(input).orEmpty()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("editor_website_input"),
+                                    label = { Text(stringResource(R.string.editor_website_url)) },
+                                    placeholder = { Text(stringResource(R.string.editor_website_hint)) },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Language, contentDescription = null)
+                                    },
+                                    trailingIcon = if (websiteUrl.isNotBlank() && serviceLookupState !is ServiceLookupUiState.Loading) {
+                                        {
+                                            TextButton(
+                                                onClick = { onLookupDirectWebsite(websiteUrl) },
+                                                modifier = Modifier.testTag("fetch_url_metadata_button")
+                                            ) {
+                                                Text("Fetch")
+                                            }
                                         }
-                                    }
-                                } else null,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                                shape = RoundedCornerShape(14.dp)
-                            )
+                                    } else null,
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                            }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -711,8 +829,13 @@ fun SubscriptionEditorScreen(
                                     val rateText = rate?.let {
                                         " • 1 $currencyCode ≈ ${RenewalCalculator.formatExchangeRate(it)} $defaultCurrency"
                                     }.orEmpty()
+                                    val cycleSuffix = if (billingCycle == BillingCycle.ONE_TIME) {
+                                        " (one-off)"
+                                    } else {
+                                        billingCycle.shortLabel
+                                    }
                                     Text(
-                                        text = "≈ ${RenewalCalculator.formatCurrency(convertedCents, defaultCurrency)}${billingCycle.shortLabel} in $defaultCurrency$rateText",
+                                        text = "≈ ${RenewalCalculator.formatCurrency(convertedCents, defaultCurrency)}$cycleSuffix in $defaultCurrency$rateText",
                                         style = MonoChipTextStyle,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -721,12 +844,29 @@ fun SubscriptionEditorScreen(
 
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = stringResource(R.string.editor_billing_cycle),
+                                    text = stringResource(
+                                        if (isIncome) R.string.editor_income_schedule
+                                        else R.string.editor_billing_cycle
+                                    ),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                val availableCycles = remember(isIncome) {
+                                    if (isIncome) {
+                                        listOf(
+                                            BillingCycle.ONE_TIME,
+                                            BillingCycle.MONTHLY,
+                                            BillingCycle.WEEKLY,
+                                            BillingCycle.QUARTERLY,
+                                            BillingCycle.YEARLY,
+                                            BillingCycle.CUSTOM_DAYS
+                                        )
+                                    } else {
+                                        BillingCycle.entries.filter { it != BillingCycle.ONE_TIME }
+                                    }
+                                }
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    items(BillingCycle.entries) { cycle ->
+                                    items(availableCycles) { cycle ->
                                         FilterChip(
                                             selected = billingCycle == cycle,
                                             onClick = { billingCycle = cycle },
@@ -749,8 +889,13 @@ fun SubscriptionEditorScreen(
                                 )
                             }
 
+                            val dateLabelRes = when {
+                                isIncome && billingCycle == BillingCycle.ONE_TIME -> R.string.editor_payout_date
+                                isIncome -> R.string.editor_next_payday
+                                else -> R.string.editor_next_billing_date
+                            }
                             DateSelectorRow(
-                                label = stringResource(R.string.editor_next_billing_date),
+                                label = stringResource(dateLabelRes),
                                 date = nextBillingDate,
                                 onClick = { showBillingDatePicker = true },
                                 modifier = Modifier.testTag("editor_billing_date_row")
@@ -759,8 +904,9 @@ fun SubscriptionEditorScreen(
                     }
                 }
 
-                item(key = "trial_and_alerts") {
-                    CadenceCard(modifier = Modifier.fillMaxWidth()) {
+                if (!isIncome) {
+                    item(key = "trial_and_alerts") {
+                        CadenceCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -844,6 +990,7 @@ fun SubscriptionEditorScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
@@ -854,33 +1001,80 @@ fun SubscriptionEditorScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Text(
-                                text = stringResource(R.string.editor_category),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(SubscriptionCategory.entries) { cat ->
-                                    FilterChip(
-                                        selected = category == cat,
-                                        onClick = { category = cat },
-                                        label = { Text(cat.displayName) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = categoryIcon(cat),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("category_chip_${cat.name.lowercase()}")
-                                    )
+                            if (isIncome) {
+                                Text(
+                                    text = stringResource(R.string.editor_income_type),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                IncomeGroup.entries.forEach { group ->
+                                    val groupTypes = remember(group) {
+                                        EntrySubtype.incomeTypes.filter { it.incomeGroup == group }
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = group.displayName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(groupTypes, key = { it.name }) { subtype ->
+                                                FilterChip(
+                                                    selected = incomeSubtype == subtype,
+                                                    onClick = {
+                                                        incomeSubtype = subtype
+                                                        if (!userPickedColor) {
+                                                            colorHex = subtype.defaultColorHex
+                                                        }
+                                                    },
+                                                    label = { Text(subtype.displayName) },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = incomeSubtypeIcon(subtype),
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    },
+                                                    modifier = Modifier.testTag("income_type_chip_${subtype.name.lowercase()}")
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
+                                Text(
+                                    text = incomeSubtype.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.editor_category),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(SubscriptionCategory.entries) { cat ->
+                                        FilterChip(
+                                            selected = category == cat,
+                                            onClick = { category = cat },
+                                            label = { Text(cat.displayName) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = categoryIcon(cat),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("category_chip_${cat.name.lowercase()}")
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = category.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            Text(
-                                text = category.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
 
                             Text(
                                 text = stringResource(R.string.editor_accent_color),
@@ -905,7 +1099,10 @@ fun SubscriptionEditorScreen(
                                                     )
                                                 } else Modifier
                                             )
-                                            .clickable { colorHex = hex },
+                                            .clickable {
+                                                colorHex = hex
+                                                userPickedColor = true
+                                            },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (selected) {
@@ -926,8 +1123,22 @@ fun SubscriptionEditorScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("editor_payment_input"),
-                                label = { Text(stringResource(R.string.editor_payment_method)) },
-                                placeholder = { Text(stringResource(R.string.editor_payment_method_hint)) },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            if (isIncome) R.string.editor_deposit_account
+                                            else R.string.editor_payment_method
+                                        )
+                                    )
+                                },
+                                placeholder = {
+                                    Text(
+                                        stringResource(
+                                            if (isIncome) R.string.editor_deposit_account_hint
+                                            else R.string.editor_payment_method_hint
+                                        )
+                                    )
+                                },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp)
                             )
@@ -957,7 +1168,10 @@ fun SubscriptionEditorScreen(
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.editor_save),
+                            text = stringResource(
+                                if (isIncome) R.string.editor_save_income
+                                else R.string.editor_save
+                            ),
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -1021,7 +1235,7 @@ fun SubscriptionEditorScreen(
 
     if (showCurrencyPicker) {
         CurrencyPickerDialog(
-            title = "Subscription Currency",
+            title = if (isIncome) "Income Currency" else "Subscription Currency",
             selectedCode = currencyCode,
             mainCurrencyCode = defaultCurrency,
             converter = converter,

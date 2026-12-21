@@ -14,18 +14,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.BusinessCenter
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.HomeRepairService
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Stars
 import androidx.compose.material.icons.outlined.TheaterComedy
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -50,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.catalog.ServiceLogoHelper
+import com.example.data.model.EntrySubtype
 import com.example.data.model.SubscriptionCategory
 import com.example.ui.theme.MonoChipTextStyle
 
@@ -156,10 +166,13 @@ fun CountdownPill(
     daysUntil: Long,
     isTrial: Boolean,
     isPaused: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isIncome: Boolean = false
 ) {
     val (bgColor, textColor) = when {
         isPaused -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+        isIncome && daysUntil < 0L -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+        isIncome -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
         daysUntil <= 1L -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
         isTrial || daysUntil <= 3L -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
@@ -204,4 +217,19 @@ fun categoryIcon(category: SubscriptionCategory): ImageVector = when (category) 
     SubscriptionCategory.PROFESSIONAL_B2B -> Icons.Outlined.BusinessCenter
     SubscriptionCategory.CULTURE_VENUES -> Icons.Outlined.TheaterComedy
     SubscriptionCategory.OTHER -> Icons.Outlined.MoreHoriz
+}
+
+fun incomeSubtypeIcon(subtype: EntrySubtype): ImageVector = when (subtype) {
+    EntrySubtype.SALARY -> Icons.Outlined.WorkOutline
+    EntrySubtype.BONUS_COMMISSION -> Icons.Outlined.Stars
+    EntrySubtype.FREELANCE -> Icons.Outlined.BusinessCenter
+    EntrySubtype.CAPITAL_GAINS -> Icons.AutoMirrored.Outlined.TrendingUp
+    EntrySubtype.DIVIDENDS -> Icons.Outlined.AccountBalance
+    EntrySubtype.INTEREST -> Icons.Outlined.Savings
+    EntrySubtype.RENTAL -> Icons.Outlined.Home
+    EntrySubtype.ROYALTIES -> Icons.Outlined.WorkspacePremium
+    EntrySubtype.PASSIVE_OTHER -> Icons.Outlined.Payments
+    EntrySubtype.BENEFITS_TRANSFER -> Icons.Outlined.HealthAndSafety
+    EntrySubtype.OTHER_INCOME -> Icons.Outlined.MoreHoriz
+    else -> Icons.Outlined.Payments
 }

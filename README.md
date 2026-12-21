@@ -43,8 +43,8 @@ Cadence is a local-first Android application built with Kotlin, Jetpack Compose,
 The workflow in `.github/workflows/android-build.yml` automatically:
 
 - **Incremental Versioning:** Sets `versionCode` to `${{ github.run_number }}` on every run so each build increments monotonically (allowing clean in-place APK upgrades on Android devices and Google Play compatibility). `versionName` uses the git tag (e.g., `v1.2.0` → `1.2.0`), an optional manual `version_name` input, or `1.0.<run_number>`.
-- **Debug Builds:** Runs unit tests (`testDebugUnitTest`) and uploads a downloadable **Debug APK** on every push/PR to `main` or manual **Run workflow**.
-- **Signed Release Builds (APK + AAB):** Triggered on `v*` version tags (e.g., `git tag v1.0.0 && git push origin v1.0.0`) or manually via **Actions → Run workflow → `release`**, producing both a signed `.apk` (for direct install) and `.aab` (Play Store bundle) with SHA-256 checksums and automatic GitHub Releases on tags.
+- **Signed Release Builds by Default (APK + AAB):** Triggered on every push to `main`, `v*` version tags (e.g., `git tag v1.0.0 && git push origin v1.0.0`), and manual **Actions → Run workflow** (`release` is selected by default). Runs unit tests (`testDebugUnitTest`), produces both a signed `.apk` (for direct in-place install) and `.aab` (Play Store bundle) with SHA-256 checksums, and automatically publishes GitHub Releases on `v*` tags.
+- **Debug Builds:** Runs on pull requests (where release signing secrets aren't exposed) or when `debug` is explicitly selected via manual **Run workflow**.
 
 ### Setting Up Your Android Release Keystore & GitHub Secrets
 

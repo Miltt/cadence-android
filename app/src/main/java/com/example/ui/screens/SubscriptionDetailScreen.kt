@@ -87,7 +87,14 @@ fun SubscriptionDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.detail_title)) },
+                title = {
+                    Text(
+                        stringResource(
+                            if (entry?.isIncome == true) R.string.detail_income_title
+                            else R.string.detail_title
+                        )
+                    )
+                },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -160,16 +167,29 @@ fun SubscriptionDetailScreen(
         }
 
         val isPaused = entry.status == EntryStatus.PAUSED
+        val isIncome = entry.isIncome
+        val isOneTime = entry.isOneTime
         val isForeignCurrency = !entry.currencyCode.equals(mainCurrency, ignoreCase = true)
         val nextDate = RenewalCalculator.nextUpcomingDate(entry)
         val daysUntil = RenewalCalculator.daysUntilNextCharge(entry)
-        val countdown = RenewalCalculator.formatCountdownLabel(daysUntil, entry.isFreeTrial)
+        val countdown = RenewalCalculator.formatCountdownLabel(
+            daysUntil = daysUntil,
+            isTrial = entry.isFreeTrial,
+            isIncome = isIncome,
+            isOneTime = isOneTime
+        )
         val cycleProgress = RenewalCalculator.cycleProgressFraction(entry)
         val monthlyEquiv = RenewalCalculator.normalizedMonthlyCents(entry)
         val yearlyImpact = RenewalCalculator.normalizedYearlyCents(entry)
         val convertedAmount = converter.convertCents(entry.amountCents, entry.currencyCode, mainCurrency)
         val convertedMonthly = RenewalCalculator.normalizedMonthlyCents(entry, mainCurrency, converter)
         val convertedYearly = RenewalCalculator.normalizedYearlyCents(entry, mainCurrency, converter)
+        val amountDisplay = if (isIncome) {
+            "+${RenewalCalculator.formatCurrency(entry.amountCents, entry.currencyCode)}"
+        } else {
+            RenewalCalculator.formatCurrency(entry.amountCents, entry.currencyCode)
+        }
+        val cycleDisplaySuffix = if (isOneTime) "One-off" else entry.billingCycle.shortLabel
 
         Box(
             modifier = Modifier
@@ -233,8 +253,15 @@ fun SubscriptionDetailScreen(
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            val categoryCaption = if (isIncome) {
+                                val groupName = entry.entrySubtype.incomeGroup?.displayName
+                                if (groupName != null) "${entry.displayCategoryLabel} • $groupName"
+                                else entry.displayCategoryLabel
+                            } else {
+                                entry.displayCategoryLabel
+                            }
                             Text(
-                                text = entry.category.displayName,
+                                text = categoryCaption,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -242,14 +269,27 @@ fun SubscriptionDetailScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
-                                text = "${RenewalCalculator.formatCurrency(entry.amountCents, entry.currencyCode)} ${entry.billingCycle.shortLabel}",
+                                text = if (isOneTime) amountDisplay else "$amountDisplay $cycleDisplaySuffix",
                                 style = MaterialTheme.typography.displaySmall,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = if (isIncome && !isPaused) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
                             )
+                            if (isOneTime) {
+                                Text(
+                                    text = "One-off payout",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             if (isForeignCurrency) {
                                 Spacer(modifier = Modifier.height(4.dp))
+                                val convertedPrefix = if (isIncome) "+" else ""
+                                val convertedSuffix = if (isOneTime) "" else " $cycleDisplaySuffix"
                                 Text(
-                                    text = "≈ ${RenewalCalculator.formatCurrency(convertedAmount, mainCurrency)} ${entry.billingCycle.shortLabel} in $mainCurrency",
+                                    text = "≈ $convertedPrefix${RenewalCalculator.formatCurrency(convertedAmount, mainCurrency)}$convertedSuffix in $mainCurrency",
                                     style = MonoMetricTextStyle,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -261,58 +301,109 @@ fun SubscriptionDetailScreen(
                                 label = countdown,
                                 daysUntil = daysUntil,
                                 isTrial = entry.isFreeTrial,
-                                isPaused = isPaused
+                                isPaused = isPaused,
+                                isIncome = isIncome
                             )
                         }
                     }
                 }
 
                 item(key = "impact_metrics") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CadenceCard(modifier = Modifier.weight(1f)) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = stringResource(R.string.detail_monthly_equiv),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = RenewalCalculator.formatCurrency(monthlyEquiv, entry.currencyCode),
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                if (isForeignCurrency) {
+                    if (isOneTime) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CadenceCard(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.padding(16.dp)) {
                                     Text(
-                                        text = "≈ ${RenewalCalculator.formatCurrency(convertedMonthly, mainCurrency)}",
+                                        text = stringResource(R.string.detail_one_time_amount),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = amountDisplay,
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    if (isForeignCurrency) {
+                                        Text(
+                                            text = "≈ ${if (isIncome) "+" else ""}${RenewalCalculator.formatCurrency(convertedAmount, mainCurrency)}",
+                                            style = MonoChipTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            CadenceCard(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.detail_payout_date),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = RenewalCalculator.formatShortDate(nextDate),
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = nextDate.year.toString(),
                                         style = MonoChipTextStyle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                         }
-                        CadenceCard(modifier = Modifier.weight(1f)) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = stringResource(R.string.detail_annual_impact),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = RenewalCalculator.formatCurrency(yearlyImpact, entry.currencyCode),
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if (isForeignCurrency) {
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CadenceCard(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.padding(16.dp)) {
                                     Text(
-                                        text = "≈ ${RenewalCalculator.formatCurrency(convertedYearly, mainCurrency)}",
-                                        style = MonoChipTextStyle,
+                                        text = stringResource(R.string.detail_monthly_equiv),
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = RenewalCalculator.formatCurrency(monthlyEquiv, entry.currencyCode),
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    if (isForeignCurrency) {
+                                        Text(
+                                            text = "≈ ${RenewalCalculator.formatCurrency(convertedMonthly, mainCurrency)}",
+                                            style = MonoChipTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            CadenceCard(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.detail_annual_impact),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = RenewalCalculator.formatCurrency(yearlyImpact, entry.currencyCode),
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (isForeignCurrency) {
+                                        Text(
+                                            text = "≈ ${RenewalCalculator.formatCurrency(convertedYearly, mainCurrency)}",
+                                            style = MonoChipTextStyle,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -321,28 +412,30 @@ fun SubscriptionDetailScreen(
 
                 item(key = "actions") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = {
-                                if (entry.isFreeTrial) onConvertTrial(entry) else onMarkPaid(entry)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("detail_primary_action_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        ) {
-                            Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(
-                                    if (entry.isFreeTrial) R.string.detail_convert_trial
-                                    else R.string.detail_mark_paid
+                        if (!isOneTime) {
+                            Button(
+                                onClick = {
+                                    if (entry.isFreeTrial) onConvertTrial(entry) else onMarkPaid(entry)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .testTag("detail_primary_action_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
                                 )
-                            )
+                            ) {
+                                Icon(imageVector = Icons.Default.CheckCircle, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                val actionRes = when {
+                                    entry.isFreeTrial -> R.string.detail_convert_trial
+                                    isIncome -> R.string.detail_mark_received
+                                    else -> R.string.detail_mark_paid
+                                }
+                                Text(text = stringResource(actionRes))
+                            }
                         }
 
                         Row(
@@ -370,7 +463,7 @@ fun SubscriptionDetailScreen(
                                 )
                             }
 
-                            if (normalizedWebsite.isNotEmpty()) {
+                            if (!isIncome && normalizedWebsite.isNotEmpty()) {
                                 OutlinedButton(
                                     onClick = openWebsite,
                                     modifier = Modifier
@@ -400,16 +493,22 @@ fun SubscriptionDetailScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            val dateLabelRes = when {
+                                entry.isFreeTrial -> R.string.detail_trial_ends
+                                isIncome && isOneTime -> R.string.detail_payout_date
+                                isIncome -> R.string.detail_next_payday
+                                else -> R.string.detail_next_charge
+                            }
                             DetailKeyValueRow(
-                                label = stringResource(
-                                    if (entry.isFreeTrial) R.string.detail_trial_ends
-                                    else R.string.detail_next_charge
-                                ),
+                                label = stringResource(dateLabelRes),
                                 value = RenewalCalculator.formatFullDate(nextDate)
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             DetailKeyValueRow(
-                                label = stringResource(R.string.editor_billing_cycle),
+                                label = stringResource(
+                                    if (isIncome) R.string.editor_income_schedule
+                                    else R.string.editor_billing_cycle
+                                ),
                                 value = if (entry.billingCycle.name == "CUSTOM_DAYS") {
                                     "Every ${entry.customCycleDays} days"
                                 } else {
@@ -418,7 +517,7 @@ fun SubscriptionDetailScreen(
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             DetailKeyValueRow(
-                                label = stringResource(R.string.detail_currency),
+                                label = if (isIncome) "Currency" else stringResource(R.string.detail_currency),
                                 value = buildString {
                                     append("${entry.currencyCode} (${CurrencyCatalog.symbolFor(entry.currencyCode)})")
                                     if (isForeignCurrency) {
@@ -428,18 +527,20 @@ fun SubscriptionDetailScreen(
                                     }
                                 }
                             )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            DetailKeyValueRow(
-                                label = stringResource(R.string.detail_reminder),
-                                value = if (!entry.remindersEnabled) {
-                                    "Alerts off"
-                                } else if (entry.reminderDaysBefore == 0) {
-                                    "On renewal day"
-                                } else {
-                                    "${entry.reminderDaysBefore} day(s) before"
-                                }
-                            )
-                            if (normalizedWebsite.isNotEmpty()) {
+                            if (!isIncome) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                DetailKeyValueRow(
+                                    label = stringResource(R.string.detail_reminder),
+                                    value = if (!entry.remindersEnabled) {
+                                        "Alerts off"
+                                    } else if (entry.reminderDaysBefore == 0) {
+                                        "On renewal day"
+                                    } else {
+                                        "${entry.reminderDaysBefore} day(s) before"
+                                    }
+                                )
+                            }
+                            if (!isIncome && normalizedWebsite.isNotEmpty()) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 Row(
                                     modifier = Modifier
@@ -475,7 +576,10 @@ fun SubscriptionDetailScreen(
                             if (entry.paymentMethodLabel.isNotBlank()) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 DetailKeyValueRow(
-                                    label = stringResource(R.string.detail_payment),
+                                    label = stringResource(
+                                        if (isIncome) R.string.detail_deposit_account
+                                        else R.string.detail_payment
+                                    ),
                                     value = entry.paymentMethodLabel
                                 )
                             }
@@ -505,7 +609,15 @@ fun SubscriptionDetailScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Remove ${entry.name}?") },
-            text = { Text("This removes ${entry.name} from your active commitments and syncs the removal on your next Drive backup.") },
+            text = {
+                Text(
+                    if (entry.isIncome) {
+                        "This removes ${entry.name} from your income records and syncs the removal on your next Drive backup."
+                    } else {
+                        "This removes ${entry.name} from your active commitments and syncs the removal on your next Drive backup."
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

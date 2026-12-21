@@ -52,6 +52,12 @@ enum class SummaryPeriod(val label: String) {
     REMAINING_MONTH("Left This Month")
 }
 
+enum class FlowFilter(val label: String) {
+    ALL("All"),
+    EXPENSES("Expenses"),
+    INCOME("Income")
+}
+
 enum class SubscriptionFilter(val label: String) {
     ALL("All"),
     ACTIVE("Active"),
@@ -60,8 +66,8 @@ enum class SubscriptionFilter(val label: String) {
 }
 
 enum class SubscriptionSort(val label: String) {
-    NEXT_BILLING("Next Renewal"),
-    HIGHEST_COST("Highest Cost"),
+    NEXT_BILLING("Next Date"),
+    HIGHEST_COST("Highest Amount"),
     NAME("Name A–Z")
 }
 
@@ -85,9 +91,23 @@ data class DashboardUiState(
     val monthlyTotalCents: Long = 0L,
     val yearlyTotalCents: Long = 0L,
     val remainingMonthCents: Long = 0L,
+    val hasIncome: Boolean = false,
+    val incomeMonthlyCents: Long = 0L,
+    val expenseMonthlyCents: Long = 0L,
+    val incomeYearlyCents: Long = 0L,
+    val expenseYearlyCents: Long = 0L,
+    val incomeRemainingMonthCents: Long = 0L,
+    val expenseRemainingMonthCents: Long = 0L,
+    val netMonthlyCents: Long = 0L,
+    val netYearlyCents: Long = 0L,
+    val netRemainingMonthCents: Long = 0L,
+    val savingsRatePercent: Int? = null,
+    val incomeCount: Int = 0,
+    val expenseCount: Int = 0,
     val activeCount: Int = 0,
     val trialCount: Int = 0,
     val summaryPeriod: SummaryPeriod = SummaryPeriod.MONTHLY,
+    val flowFilter: FlowFilter = FlowFilter.ALL,
     val filter: SubscriptionFilter = SubscriptionFilter.ALL,
     val sort: SubscriptionSort = SubscriptionSort.NEXT_BILLING,
     val searchQuery: String = "",
@@ -112,7 +132,7 @@ class CadenceViewModel(
             initialValue = UserPreferences()
         )
 
-    val allExpenses: StateFlow<List<RecurringEntry>> = cashFlowRepository.expensesFlow
+    val allEntries: StateFlow<List<RecurringEntry>> = cashFlowRepository.allEntriesFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -120,6 +140,7 @@ class CadenceViewModel(
         )
 
     private val _summaryPeriod = MutableStateFlow(SummaryPeriod.MONTHLY)
+    private val _flowFilter = MutableStateFlow(FlowFilter.ALL)
     private val _filter = MutableStateFlow(SubscriptionFilter.ALL)
     private val _sort = MutableStateFlow(SubscriptionSort.NEXT_BILLING)
     private val _searchQuery = MutableStateFlow("")
@@ -180,47 +201,91 @@ class CadenceViewModel(
 
     private val filterControlsFlow = combine(
         _summaryPeriod,
+        _flowFilter,
         _filter,
         _sort,
         _searchQuery
-    ) { period, filter, sort, query ->
-        FilterControls(period, filter, sort, query)
+    ) { period, flowFilter, filter, sort, query ->
+        FilterControls(period, flowFilter, filter, sort, query)
     }
 
     val dashboardUiState: StateFlow<DashboardUiState> = combine(
-        allExpenses,
+        allEntries,
         preferences,
         filterControlsFlow
     ) { entries, prefs, controls ->
         val today = LocalDate.now()
+        val currentMonth = YearMonth.from(today)
+        val currentYear = today.year
         val mainCurrency = prefs.defaultCurrency
         val converter = prefs.toCurrencyConverter()
         val activeEntries = entries.filter { it.status == EntryStatus.ACTIVE }
-        val monthlyTotal = activeEntries.sumOf {
-            RenewalCalculator.normalizedMonthlyCents(it, mainCurrency, converter)
+        val activeExpenses = activeEntries.filter { !it.isIncome }
+        val activeIncome = activeEntries.filter { it.isIncome }
+        val hasIncome = entries.any { it.isIncome }
+
+        val expenseMonthly = activeExpenses.sumOf {
+            RenewalCalculator.normalizedMonthlyCents(it, mainCurrency, converter) +
+                RenewalCalculator.oneTimeInMonthCents(it, currentMonth, mainCurrency, converter)
         }
-        val yearlyTotal = activeEntries.sumOf {
-            RenewalCalculator.normalizedYearlyCents(it, mainCurrency, converter)
+        val incomeMonthly = activeIncome.sumOf {
+            RenewalCalculator.normalizedMonthlyCents(it, mainCurrency, converter) +
+                RenewalCalculator.oneTimeInMonthCents(it, currentMonth, mainCurrency, converter)
         }
-        val remainingMonth = RenewalCalculator.remainingInCurrentMonthCents(
-            entries = activeEntries,
+        val expenseYearly = activeExpenses.sumOf {
+            RenewalCalculator.normalizedYearlyCents(it, mainCurrency, converter) +
+                RenewalCalculator.oneTimeInYearCents(it, currentYear, mainCurrency, converter)
+        }
+        val incomeYearly = activeIncome.sumOf {
+            RenewalCalculator.normalizedYearlyCents(it, mainCurrency, converter) +
+                RenewalCalculator.oneTimeInYearCents(it, currentYear, mainCurrency, converter)
+        }
+        val expenseRemainingMonth = RenewalCalculator.remainingInCurrentMonthCents(
+            entries = activeExpenses,
             today = today,
             targetCurrency = mainCurrency,
             converter = converter
         )
+        val incomeRemainingMonth = RenewalCalculator.remainingInCurrentMonthCents(
+            entries = activeIncome,
+            today = today,
+            targetCurrency = mainCurrency,
+            converter = converter
+        )
+        val netMonthly = incomeMonthly - expenseMonthly
+        val netYearly = incomeYearly - expenseYearly
+        val netRemainingMonth = incomeRemainingMonth - expenseRemainingMonth
+        val savingsRate = if (incomeMonthly > 0L) {
+            ((netMonthly.toDouble() / incomeMonthly.toDouble()) * 100.0).toInt().coerceIn(-999, 100)
+        } else {
+            null
+        }
         val hasMixed = activeEntries.any { !it.currencyCode.equals(mainCurrency, ignoreCase = true) }
 
-        val dueSoon = activeEntries
+        val dueSoon = activeExpenses
             .filter { entry ->
                 val days = RenewalCalculator.daysUntilNextCharge(entry, today)
                 days in 0L..7L || (entry.isFreeTrial && days <= 10L)
             }
             .sortedBy { RenewalCalculator.daysUntilNextCharge(it, today) }
 
+        val effectiveFilter = if (controls.flowFilter == FlowFilter.INCOME && controls.filter == SubscriptionFilter.TRIALS) {
+            SubscriptionFilter.ALL
+        } else {
+            controls.filter
+        }
+
         val queryTrimmed = controls.query.trim()
         val filtered = entries
             .filter { entry ->
-                when (controls.filter) {
+                when (controls.flowFilter) {
+                    FlowFilter.ALL -> true
+                    FlowFilter.EXPENSES -> !entry.isIncome
+                    FlowFilter.INCOME -> entry.isIncome
+                }
+            }
+            .filter { entry ->
+                when (effectiveFilter) {
                     SubscriptionFilter.ALL -> true
                     SubscriptionFilter.ACTIVE -> entry.status == EntryStatus.ACTIVE
                     SubscriptionFilter.TRIALS -> entry.isFreeTrial && entry.status == EntryStatus.ACTIVE
@@ -230,18 +295,30 @@ class CadenceViewModel(
             .filter { entry ->
                 queryTrimmed.isEmpty() ||
                     entry.name.contains(queryTrimmed, ignoreCase = true) ||
-                    entry.category.displayName.contains(queryTrimmed, ignoreCase = true) ||
+                    entry.displayCategoryLabel.contains(queryTrimmed, ignoreCase = true) ||
                     entry.paymentMethodLabel.contains(queryTrimmed, ignoreCase = true) ||
                     entry.currencyCode.contains(queryTrimmed, ignoreCase = true)
             }
             .let { list ->
                 when (controls.sort) {
-                    SubscriptionSort.NEXT_BILLING -> list.sortedBy {
-                        if (it.status == EntryStatus.PAUSED) Long.MAX_VALUE
-                        else RenewalCalculator.daysUntilNextCharge(it, today)
-                    }
-                    SubscriptionSort.HIGHEST_COST -> list.sortedByDescending {
-                        RenewalCalculator.normalizedMonthlyCents(it, mainCurrency, converter)
+                    SubscriptionSort.NEXT_BILLING -> list.sortedWith(
+                        compareBy<RecurringEntry> {
+                            when {
+                                it.status == EntryStatus.PAUSED -> 2
+                                it.isOneTime && RenewalCalculator.daysUntilNextCharge(it, today) < 0L -> 1
+                                else -> 0
+                            }
+                        }.thenBy { entry ->
+                            val days = RenewalCalculator.daysUntilNextCharge(entry, today)
+                            if (entry.isOneTime && days < 0L) -days else days
+                        }
+                    )
+                    SubscriptionSort.HIGHEST_COST -> list.sortedByDescending { entry ->
+                        if (entry.isOneTime) {
+                            RenewalCalculator.convertedEntryAmountCents(entry, mainCurrency, converter)
+                        } else {
+                            RenewalCalculator.normalizedMonthlyCents(entry, mainCurrency, converter)
+                        }
                     }
                     SubscriptionSort.NAME -> list.sortedBy { it.name.lowercase() }
                 }
@@ -251,13 +328,27 @@ class CadenceViewModel(
             allSubscriptions = entries,
             filteredSubscriptions = filtered,
             dueSoonSubscriptions = dueSoon,
-            monthlyTotalCents = monthlyTotal,
-            yearlyTotalCents = yearlyTotal,
-            remainingMonthCents = remainingMonth,
+            monthlyTotalCents = expenseMonthly,
+            yearlyTotalCents = expenseYearly,
+            remainingMonthCents = expenseRemainingMonth,
+            hasIncome = hasIncome,
+            incomeMonthlyCents = incomeMonthly,
+            expenseMonthlyCents = expenseMonthly,
+            incomeYearlyCents = incomeYearly,
+            expenseYearlyCents = expenseYearly,
+            incomeRemainingMonthCents = incomeRemainingMonth,
+            expenseRemainingMonthCents = expenseRemainingMonth,
+            netMonthlyCents = netMonthly,
+            netYearlyCents = netYearly,
+            netRemainingMonthCents = netRemainingMonth,
+            savingsRatePercent = savingsRate,
+            incomeCount = activeIncome.size,
+            expenseCount = activeExpenses.size,
             activeCount = activeEntries.size,
-            trialCount = activeEntries.count { it.isFreeTrial },
+            trialCount = activeExpenses.count { it.isFreeTrial },
             summaryPeriod = controls.period,
-            filter = controls.filter,
+            flowFilter = controls.flowFilter,
+            filter = effectiveFilter,
             sort = controls.sort,
             searchQuery = controls.query,
             currencyCode = mainCurrency,
@@ -280,6 +371,13 @@ class CadenceViewModel(
 
     fun setSummaryPeriod(period: SummaryPeriod) {
         _summaryPeriod.value = period
+    }
+
+    fun setFlowFilter(flowFilter: FlowFilter) {
+        _flowFilter.value = flowFilter
+        if (flowFilter == FlowFilter.INCOME && _filter.value == SubscriptionFilter.TRIALS) {
+            _filter.value = SubscriptionFilter.ALL
+        }
     }
 
     fun setFilter(filter: SubscriptionFilter) {
@@ -373,10 +471,17 @@ class CadenceViewModel(
     }
 
     fun markPaidAndAdvance(entry: RecurringEntry) {
+        if (entry.isOneTime) return
         viewModelScope.launch {
             cashFlowRepository.markPaidAndAdvance(entry)
-            RenewalAlertWorker.runImmediateCheck(appContext)
-            _snackbarMessage.value = "Marked ${entry.name} paid and advanced next billing date"
+            if (!entry.isIncome) {
+                RenewalAlertWorker.runImmediateCheck(appContext)
+            }
+            _snackbarMessage.value = if (entry.isIncome) {
+                "Marked ${entry.name} received and advanced next payday"
+            } else {
+                "Marked ${entry.name} paid and advanced next billing date"
+            }
         }
     }
 
@@ -747,6 +852,7 @@ class CadenceViewModel(
 
     private data class FilterControls(
         val period: SummaryPeriod,
+        val flowFilter: FlowFilter,
         val filter: SubscriptionFilter,
         val sort: SubscriptionSort,
         val query: String
