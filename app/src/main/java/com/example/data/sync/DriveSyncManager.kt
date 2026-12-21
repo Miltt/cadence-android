@@ -132,25 +132,30 @@ class DriveSyncManager(
             }
         } catch (e: ApiException) {
             val sha1 = getAppSigningSha1()
-            val message = when (e.statusCode) {
-                CommonStatusCodes.DEVELOPER_ERROR, 28444 -> {
+            val rawMsg = e.localizedMessage.orEmpty()
+            val isUnregistered = e.statusCode == CommonStatusCodes.DEVELOPER_ERROR ||
+                e.statusCode == 28444 ||
+                rawMsg.contains("UNREGISTERED_ON_API_CONSOLE", ignoreCase = true)
+            val message = when {
+                isUnregistered -> {
                     buildString {
-                        append("Google OAuth rejected this build (code ${e.statusCode}). ")
-                        append("Register package ${context.packageName} and its SHA-1 in Google Cloud Console OAuth credentials, and ensure Google Drive API is enabled.")
-                        if (sha1 != null) append("\nSHA-1: $sha1")
+                        append("This build's signing key is not registered in Google Cloud Console (code ${e.statusCode}). ")
+                        append("Add an Android OAuth 2.0 Client ID for package:\n${context.packageName}")
+                        if (sha1 != null) append("\nSHA-1:\n$sha1")
+                        append("\nAlso confirm Google Drive API is enabled.")
                     }
                 }
-                CommonStatusCodes.CANCELED -> {
+                e.statusCode == CommonStatusCodes.CANCELED -> {
                     buildString {
                         append("Google Drive access was canceled (code ${e.statusCode}).")
                         if (sha1 != null) append("\nIf you didn't cancel, verify SHA-1:\n$sha1")
                     }
                 }
-                CommonStatusCodes.NETWORK_ERROR -> {
+                e.statusCode == CommonStatusCodes.NETWORK_ERROR -> {
                     "Network error during Google Drive sign-in. Check your connection and try again."
                 }
                 else -> {
-                    val raw = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "status ${e.statusCode}"
+                    val raw = rawMsg.takeIf { it.isNotBlank() } ?: "status ${e.statusCode}"
                     "Google Drive authorization failed ($raw)."
                 }
             }
