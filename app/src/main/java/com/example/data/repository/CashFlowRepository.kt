@@ -106,7 +106,10 @@ class CashFlowRepository(
      * Deterministic Last-Write-Wins merge by syncId and updatedAtEpochMs.
      * Preserves both EXPENSE and future INCOME records transparently.
      */
-    suspend fun mergeSnapshot(snapshot: SyncSnapshot): Int {
+    suspend fun mergeSnapshot(
+        snapshot: SyncSnapshot,
+        overwriteLocalDeletions: Boolean = false
+    ): Int {
         var appliedCount = 0
         for (dto in snapshot.entries) {
             val existing = dao.getEntryBySyncId(dto.syncId)
@@ -116,6 +119,15 @@ class CashFlowRepository(
                     dao.insert(incoming)
                     appliedCount++
                 }
+            } else if (overwriteLocalDeletions && existing.isDeleted && !incoming.isDeleted) {
+                // Bump updatedAtEpochMs above the local deletion tombstone so a future Sync Now keeps the restored item.
+                val restoredTimestamp = maxOf(
+                    incoming.updatedAtEpochMs,
+                    existing.updatedAtEpochMs + 1L,
+                    System.currentTimeMillis()
+                )
+                dao.update(incoming.copy(isDeleted = false, updatedAtEpochMs = restoredTimestamp))
+                appliedCount++
             } else if (incoming.updatedAtEpochMs > existing.updatedAtEpochMs) {
                 dao.update(incoming)
                 appliedCount++

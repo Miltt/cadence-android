@@ -94,7 +94,8 @@ object RenewalNotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_stat_cadence)
+            .setColor(0xFF2EE59D.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -127,7 +128,8 @@ object RenewalNotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_RENEWALS)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_stat_cadence)
+            .setColor(0xFF2EE59D.toInt())
             .setContentTitle("Cadence alerts are active")
             .setContentText("Example: Streaming Plan ($sampleAmount) renews in 3 days.")
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

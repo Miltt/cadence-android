@@ -228,16 +228,26 @@ class DriveSyncManager(
 
             val remoteFile = listResp.body()?.files?.firstOrNull()
             var mergedFromRemote = 0
+            var remoteActiveCount = 0
 
             if (remoteFile != null) {
                 val downloadResp = driveApi.downloadFileMedia(bearer, remoteFile.id)
-                if (downloadResp.isSuccessful) {
-                    val json = downloadResp.body()?.string()
-                    if (!json.isNullOrBlank()) {
-                        val remoteSnapshot = snapshotAdapter.fromJson(json)
-                        if (remoteSnapshot != null) {
-                            mergedFromRemote = cashFlowRepository.mergeSnapshot(remoteSnapshot)
-                        }
+                if (!downloadResp.isSuccessful) {
+                    val reason = extractDriveErrorDetail(downloadResp.errorBody()?.string())
+                    val suffix = reason?.let { ": $it" } ?: "."
+                    return@withContext SyncOperationResult.Error(
+                        "Unable to download backup from Drive (${downloadResp.code()})$suffix"
+                    )
+                }
+                val json = downloadResp.body()?.string()
+                if (!json.isNullOrBlank()) {
+                    val remoteSnapshot = snapshotAdapter.fromJson(json)
+                    if (remoteSnapshot != null) {
+                        remoteActiveCount = remoteSnapshot.entries.count { !it.isDeleted }
+                        mergedFromRemote = cashFlowRepository.mergeSnapshot(
+                            remoteSnapshot,
+                            overwriteLocalDeletions = restoreOnly
+                        )
                     }
                 }
             } else if (restoreOnly) {
@@ -250,8 +260,10 @@ class DriveSyncManager(
                 )
             }
 
+            var uploadedActiveCount = 0
             if (!restoreOnly) {
                 val updatedSnapshot = cashFlowRepository.buildSyncSnapshot()
+                uploadedActiveCount = updatedSnapshot.entries.count { !it.isDeleted }
                 val jsonPayload = snapshotAdapter.toJson(updatedSnapshot)
                 val jsonMediaType = "application/json; charset=utf-8".toMediaType()
                 val mediaBody = jsonPayload.toRequestBody(jsonMediaType)
@@ -281,9 +293,14 @@ class DriveSyncManager(
             preferencesRepository.updateDriveSyncState(email ?: "Google Drive connected", now)
 
             val summary = when {
-                restoreOnly -> "Restored $mergedFromRemote updated records from Google Drive."
-                mergedFromRemote > 0 -> "Synced with Drive ($mergedFromRemote records updated)."
-                else -> "Backed up to Google Drive successfully."
+                restoreOnly && mergedFromRemote > 0 ->
+                    "Restored $mergedFromRemote record(s) from Drive backup ($remoteActiveCount active in cloud)."
+                restoreOnly ->
+                    "Already up to date ($remoteActiveCount active subscription(s) found in Drive backup)."
+                mergedFromRemote > 0 ->
+                    "Synced with Drive ($mergedFromRemote updated, $uploadedActiveCount active backed up)."
+                else ->
+                    "Backed up $uploadedActiveCount active subscription(s) to Drive (hidden app data)."
             }
             SyncOperationResult.Success(summary, now, email)
         } catch (e: Exception) {
@@ -316,7 +333,7 @@ class DriveSyncManager(
             } ?: error("Could not read selected backup file.")
             val snapshot = snapshotAdapter.fromJson(json)
                 ?: error("Backup file format is not valid Cadence JSON.")
-            cashFlowRepository.mergeSnapshot(snapshot)
+            cashFlowRepository.mergeSnapshot(snapshot, overwriteLocalDeletions = true)
         }
     }
 }

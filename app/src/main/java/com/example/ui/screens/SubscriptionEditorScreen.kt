@@ -352,8 +352,15 @@ fun SubscriptionEditorScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("catalog_search_input"),
-                                placeholder = { Text("Search or type any service / URL (e.g. NextDNS)") },
+                                placeholder = {
+                                    Text(
+                                        text = "Service or URL…",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 singleLine = true,
+                                maxLines = 1,
                                 shape = RoundedCornerShape(14.dp),
                                 leadingIcon = {
                                     Icon(Icons.Default.Search, contentDescription = null)
@@ -374,7 +381,7 @@ fun SubscriptionEditorScreen(
                                 enabled = serviceLookupState !is ServiceLookupUiState.Loading &&
                                     (catalogSearch.isNotBlank() || name.isNotBlank() || websiteUrl.isNotBlank()),
                                 modifier = Modifier
-                                    .height(54.dp)
+                                    .height(56.dp)
                                     .testTag("online_search_button"),
                                 shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 14.dp)

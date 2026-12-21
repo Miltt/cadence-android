@@ -34,7 +34,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Screenshot
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -394,15 +396,12 @@ fun SettingsScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
+                        if (isConnected) {
                             Button(
                                 onClick = onSyncNow,
                                 enabled = !isSyncing,
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .height(48.dp)
                                     .testTag("settings_drive_sync_button"),
                                 shape = RoundedCornerShape(12.dp)
@@ -414,41 +413,108 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = stringResource(
-                                        if (isConnected) R.string.settings_drive_sync_now
-                                        else R.string.settings_drive_connect
-                                    ),
+                                    text = stringResource(R.string.settings_drive_sync_now),
                                     maxLines = 1
                                 )
                             }
 
-                            OutlinedButton(
-                                onClick = onRestoreFromDrive,
-                                enabled = !isSyncing,
-                                modifier = Modifier
-                                    .height(48.dp)
-                                    .testTag("settings_drive_restore_button"),
-                                shape = RoundedCornerShape(12.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudDownload,
-                                    contentDescription = stringResource(R.string.settings_drive_restore),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Restore")
-                            }
-                        }
+                                OutlinedButton(
+                                    onClick = onRestoreFromDrive,
+                                    enabled = !isSyncing,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("settings_drive_restore_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudDownload,
+                                        contentDescription = stringResource(R.string.settings_drive_restore),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Restore",
+                                        maxLines = 1
+                                    )
+                                }
 
-                        if (isConnected) {
-                            TextButton(
-                                onClick = onDisconnectDrive,
-                                modifier = Modifier.testTag("settings_drive_disconnect_button")
+                                OutlinedButton(
+                                    onClick = onDisconnectDrive,
+                                    enabled = !isSyncing,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("settings_drive_disconnect_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                                    ),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    )
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudOff,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.settings_drive_disconnect),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text(
-                                    text = stringResource(R.string.settings_drive_disconnect),
-                                    color = MaterialTheme.colorScheme.error
-                                )
+                                Button(
+                                    onClick = onSyncNow,
+                                    enabled = !isSyncing,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("settings_drive_sync_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudSync,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.settings_drive_connect),
+                                        maxLines = 1
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = onRestoreFromDrive,
+                                    enabled = !isSyncing,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("settings_drive_restore_button"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CloudDownload,
+                                        contentDescription = stringResource(R.string.settings_drive_restore),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Restore")
+                                }
                             }
                         }
 
