@@ -25,17 +25,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,7 +97,9 @@ fun DashboardScreen(
     modifier: Modifier = Modifier
 ) {
     var searchExpanded by remember { mutableStateOf(false) }
+    var filterMenuExpanded by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    val hasActiveFilter = uiState.flowFilter != FlowFilter.ALL || uiState.filter != SubscriptionFilter.ALL
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -163,6 +168,138 @@ fun DashboardScreen(
                                     contentDescription = "Search subscriptions",
                                     tint = MaterialTheme.colorScheme.onSurface
                                 )
+                            }
+                            Box {
+                                IconButton(
+                                    onClick = { filterMenuExpanded = true },
+                                    modifier = Modifier.testTag("filter_menu_button")
+                                ) {
+                                    Box {
+                                        Icon(
+                                            imageVector = Icons.Default.FilterList,
+                                            contentDescription = "Filter entries",
+                                            tint = if (hasActiveFilter) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                        if (hasActiveFilter) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .align(Alignment.TopEnd)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                            )
+                                        }
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = filterMenuExpanded,
+                                    onDismissRequest = { filterMenuExpanded = false }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Type",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (hasActiveFilter) {
+                                            TextButton(
+                                                onClick = {
+                                                    onSelectFlowFilter(FlowFilter.ALL)
+                                                    onSelectFilter(SubscriptionFilter.ALL)
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                modifier = Modifier.testTag("filter_menu_reset_button")
+                                            ) {
+                                                Text(
+                                                    text = "Reset",
+                                                    style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                        }
+                                    }
+                                    FlowFilter.entries.forEach { flow ->
+                                        val selected = uiState.flowFilter == flow
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = flow.label,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    }
+                                                )
+                                            },
+                                            trailingIcon = if (selected) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            } else null,
+                                            onClick = { onSelectFlowFilter(flow) },
+                                            modifier = Modifier.testTag("flow_filter_chip_${flow.name.lowercase()}")
+                                        )
+                                    }
+
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                                    Text(
+                                        text = "Status",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                                    )
+                                    val statusFilters = remember(uiState.flowFilter) {
+                                        if (uiState.flowFilter == FlowFilter.INCOME) {
+                                            SubscriptionFilter.entries.filter { it != SubscriptionFilter.TRIALS }
+                                        } else {
+                                            SubscriptionFilter.entries
+                                        }
+                                    }
+                                    statusFilters.forEach { filter ->
+                                        val selected = uiState.filter == filter
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = filter.label,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (selected) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    }
+                                                )
+                                            },
+                                            trailingIcon = if (selected) {
+                                                {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Check,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            } else null,
+                                            onClick = { onSelectFilter(filter) },
+                                            modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}")
+                                        )
+                                    }
+                                }
                             }
                             Box {
                                 IconButton(
@@ -273,89 +410,6 @@ fun DashboardScreen(
                     }
                 }
 
-                item(key = "flow_filter_row") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant,
-                                RoundedCornerShape(12.dp)
-                            )
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        FlowFilter.entries.forEach { flow ->
-                            val selected = uiState.flowFilter == flow
-                            Surface(
-                                onClick = { onSelectFlowFilter(flow) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("flow_filter_chip_${flow.name.lowercase()}"),
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (selected) {
-                                    when (flow) {
-                                        FlowFilter.INCOME -> MaterialTheme.colorScheme.primaryContainer
-                                        FlowFilter.EXPENSES -> MaterialTheme.colorScheme.secondaryContainer
-                                        FlowFilter.ALL -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                    }
-                                } else {
-                                    Color.Transparent
-                                }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = flow.label,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = if (selected) {
-                                            when (flow) {
-                                                FlowFilter.INCOME -> MaterialTheme.colorScheme.primary
-                                                FlowFilter.EXPENSES -> MaterialTheme.colorScheme.secondary
-                                                FlowFilter.ALL -> MaterialTheme.colorScheme.onSurface
-                                            }
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item(key = "filter_row") {
-                    val statusFilters = remember(uiState.flowFilter) {
-                        if (uiState.flowFilter == FlowFilter.INCOME) {
-                            SubscriptionFilter.entries.filter { it != SubscriptionFilter.TRIALS }
-                        } else {
-                            SubscriptionFilter.entries
-                        }
-                    }
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(statusFilters) { filter ->
-                            val selected = uiState.filter == filter
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSelectFilter(filter) },
-                                label = { Text(filter.label) },
-                                modifier = Modifier.testTag("filter_chip_${filter.name.lowercase()}"),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.primary
-                                )
-                            )
-                        }
-                    }
-                }
-
                 if (uiState.filteredSubscriptions.isEmpty()) {
                     item(key = "no_filter_matches") {
                         CadenceCard(modifier = Modifier.fillMaxWidth()) {
@@ -381,6 +435,18 @@ fun DashboardScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                if (hasActiveFilter) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    TextButton(
+                                        onClick = {
+                                            onSelectFlowFilter(FlowFilter.ALL)
+                                            onSelectFilter(SubscriptionFilter.ALL)
+                                        },
+                                        modifier = Modifier.testTag("clear_filters_button")
+                                    ) {
+                                        Text("Clear filters")
+                                    }
+                                }
                             }
                         }
                     }
