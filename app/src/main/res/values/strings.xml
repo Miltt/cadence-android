@@ -144,6 +144,14 @@
     <string name="settings_rates_offline">Using bundled offline exchange rates</string>
     <string name="editor_currency">Currency</string>
     <string name="detail_currency">Billing currency</string>
+    <string name="settings_pm_section">Payment Methods &amp; Accounts</string>
+    <string name="settings_pm_desc">Save cards, bank accounts, wallets, and brokerage accounts for quick selection</string>
+    <string name="settings_pm_add">Add Method</string>
+    <string name="settings_pm_add_title">Add Payment Method</string>
+    <string name="settings_pm_edit_title">Edit Payment Method</string>
+    <string name="settings_pm_empty">No saved methods yet. Add cards, IBAN banks, PayPal, deposit accounts, or brokerages to reuse them.</string>
+    <string name="editor_saved_methods">Saved methods</string>
+    <string name="editor_saved_accounts">Saved accounts</string>
     <string name="settings_future_note">Local-first cash flow tracker — subscriptions, recurring income, and one-off payouts sync privately via Google Drive.</string>
 
     <!-- Notifications -->

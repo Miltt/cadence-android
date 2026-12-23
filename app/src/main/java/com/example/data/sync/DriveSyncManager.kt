@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.model.PaymentMethodType
+import com.example.data.model.SavedPaymentMethod
 import com.example.data.repository.CashFlowRepository
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
@@ -248,6 +250,13 @@ class DriveSyncManager(
                             remoteSnapshot,
                             overwriteLocalDeletions = restoreOnly
                         )
+                        val remoteMethods = remoteSnapshot.paymentMethods?.map { it.toModel() }
+                        if (!remoteMethods.isNullOrEmpty()) {
+                            mergedFromRemote += preferencesRepository.mergePaymentMethods(
+                                remoteMethods = remoteMethods,
+                                overwriteLocalDeletions = restoreOnly
+                            )
+                        }
                     }
                 }
             } else if (restoreOnly) {
@@ -262,7 +271,10 @@ class DriveSyncManager(
 
             var uploadedActiveCount = 0
             if (!restoreOnly) {
-                val updatedSnapshot = cashFlowRepository.buildSyncSnapshot()
+                val savedMethods = preferencesRepository.getAllPaymentMethods()
+                val updatedSnapshot = cashFlowRepository.buildSyncSnapshot().copy(
+                    paymentMethods = savedMethods.map { it.toSyncDto() }.ifEmpty { null }
+                )
                 uploadedActiveCount = updatedSnapshot.entries.count { !it.isDeleted }
                 val jsonPayload = snapshotAdapter.toJson(updatedSnapshot)
                 val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -316,7 +328,10 @@ class DriveSyncManager(
 
     suspend fun exportBackupToUri(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val snapshot = cashFlowRepository.buildSyncSnapshot()
+            val savedMethods = preferencesRepository.getAllPaymentMethods()
+            val snapshot = cashFlowRepository.buildSyncSnapshot().copy(
+                paymentMethods = savedMethods.map { it.toSyncDto() }.ifEmpty { null }
+            )
             val json = snapshotAdapter.toJson(snapshot)
             context.contentResolver.openOutputStream(uri)?.use { stream ->
                 stream.write(json.toByteArray(Charsets.UTF_8))
@@ -333,7 +348,37 @@ class DriveSyncManager(
             } ?: error("Could not read selected backup file.")
             val snapshot = snapshotAdapter.fromJson(json)
                 ?: error("Backup file format is not valid Cadence JSON.")
-            cashFlowRepository.mergeSnapshot(snapshot, overwriteLocalDeletions = true)
+            val entryCount = cashFlowRepository.mergeSnapshot(snapshot, overwriteLocalDeletions = true)
+            val remoteMethods = snapshot.paymentMethods?.map { it.toModel() }
+            val methodCount = if (!remoteMethods.isNullOrEmpty()) {
+                preferencesRepository.mergePaymentMethods(
+                    remoteMethods = remoteMethods,
+                    overwriteLocalDeletions = true
+                )
+            } else {
+                0
+            }
+            entryCount + methodCount
         }
     }
+
+    private fun SavedPaymentMethod.toSyncDto(): SyncPaymentMethodDto = SyncPaymentMethodDto(
+        id = id,
+        type = type.name,
+        institutionName = institutionName,
+        accountLabel = accountLabel,
+        last4 = last4,
+        updatedAtEpochMs = updatedAtEpochMs,
+        isDeleted = isDeleted
+    )
+
+    private fun SyncPaymentMethodDto.toModel(): SavedPaymentMethod = SavedPaymentMethod(
+        id = id,
+        type = PaymentMethodType.fromStoredName(type),
+        institutionName = institutionName,
+        accountLabel = accountLabel,
+        last4 = SavedPaymentMethod.normalizedLast4(last4),
+        updatedAtEpochMs = updatedAtEpochMs,
+        isDeleted = isDeleted
+    )
 }

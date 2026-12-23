@@ -19,7 +19,19 @@ import retrofit2.http.Query
 data class SyncSnapshot(
     val schemaVersion: Int = 1,
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
-    val entries: List<SyncEntryDto> = emptyList()
+    val entries: List<SyncEntryDto> = emptyList(),
+    val paymentMethods: List<SyncPaymentMethodDto>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SyncPaymentMethodDto(
+    val id: String,
+    val type: String,
+    val institutionName: String = "",
+    val accountLabel: String = "",
+    val last4: String = "",
+    val updatedAtEpochMs: Long = 0L,
+    val isDeleted: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)

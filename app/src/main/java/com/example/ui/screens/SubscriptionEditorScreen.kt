@@ -88,6 +88,7 @@ import com.example.data.model.EntryStatus
 import com.example.data.model.EntrySubtype
 import com.example.data.model.IncomeGroup
 import com.example.data.model.RecurringEntry
+import com.example.data.model.SavedPaymentMethod
 import com.example.data.model.SubscriptionCategory
 import com.example.domain.CurrencyCatalog
 import com.example.domain.CurrencyConverter
@@ -98,6 +99,7 @@ import com.example.ui.components.CurrencyPickerDialog
 import com.example.ui.components.ServiceAvatarBadge
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.incomeSubtypeIcon
+import com.example.ui.components.paymentMethodIcon
 import com.example.ui.theme.MonoChipTextStyle
 import java.time.Instant
 import java.time.LocalDate
@@ -111,6 +113,7 @@ fun SubscriptionEditorScreen(
     existingEntry: RecurringEntry?,
     defaultCurrency: String,
     recentCurrencies: List<String>,
+    savedPaymentMethods: List<SavedPaymentMethod> = emptyList(),
     converter: CurrencyConverter,
     defaultReminderDays: Int,
     serviceLookupState: ServiceLookupUiState,
@@ -1111,6 +1114,43 @@ fun SubscriptionEditorScreen(
                                                 contentDescription = "Selected color",
                                                 tint = Color.White,
                                                 modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            val matchingSavedMethods = remember(savedPaymentMethods, isIncome) {
+                                savedPaymentMethods.filter { it.type.matchesFlow(isIncome) }
+                            }
+                            if (matchingSavedMethods.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = stringResource(
+                                            if (isIncome) R.string.editor_saved_accounts
+                                            else R.string.editor_saved_methods
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(matchingSavedMethods, key = { it.id }) { method ->
+                                            val label = method.formattedLabel
+                                            val selected = paymentMethod.trim().equals(label, ignoreCase = true)
+                                            FilterChip(
+                                                selected = selected,
+                                                onClick = {
+                                                    paymentMethod = if (selected) "" else label
+                                                },
+                                                label = { Text(label) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = paymentMethodIcon(method.type),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("editor_saved_pm_${method.id}")
                                             )
                                         }
                                     }

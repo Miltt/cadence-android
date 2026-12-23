@@ -19,11 +19,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Fingerprint
@@ -41,6 +44,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -63,11 +67,14 @@ import com.example.R
 import com.example.data.currency.CurrencyValidationResult
 import com.example.data.local.ThemeMode
 import com.example.data.local.UserPreferences
+import com.example.data.model.SavedPaymentMethod
 import com.example.domain.CurrencyCatalog
 import com.example.security.BiometricAvailability
 import com.example.ui.SyncUiState
 import com.example.ui.components.CadenceCard
 import com.example.ui.components.CurrencyPickerDialog
+import com.example.ui.components.PaymentMethodDialog
+import com.example.ui.components.paymentMethodIcon
 import com.example.ui.theme.MonoChipTextStyle
 import java.time.Instant
 import java.time.ZoneId
@@ -98,11 +105,16 @@ fun SettingsScreen(
     isRefreshingRates: Boolean,
     onRefreshExchangeRates: () -> Unit,
     onValidateCurrencyOnline: suspend (String) -> CurrencyValidationResult,
+    onSavePaymentMethod: (SavedPaymentMethod) -> Unit,
+    onDeletePaymentMethod: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isConnected = !preferences.connectedAccountEmail.isNullOrBlank()
     val isSyncing = syncUiState is SyncUiState.InProgress
     var showCurrencyPicker by remember { mutableStateOf(false) }
+    var showPaymentMethodDialog by remember { mutableStateOf(false) }
+    var editingPaymentMethod by remember { mutableStateOf<SavedPaymentMethod?>(null) }
+    val savedMethods = remember(preferences.paymentMethods) { preferences.activePaymentMethods }
     val syncTimeFormatter = remember {
         DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.getDefault())
             .withZone(ZoneId.systemDefault())
@@ -567,6 +579,153 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "payment_methods_card") {
+                CadenceCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CreditCard,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.settings_pm_section),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_pm_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        if (savedMethods.isEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_pm_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                savedMethods.forEach { method ->
+                                    Surface(
+                                        onClick = {
+                                            editingPaymentMethod = method
+                                            showPaymentMethodDialog = true
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("settings_pm_item_${method.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (method.type.supportsIncome && !method.type.supportsExpenses) {
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.secondaryContainer
+                                                },
+                                                modifier = Modifier.size(38.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = paymentMethodIcon(method.type),
+                                                        contentDescription = method.type.displayName,
+                                                        tint = if (method.type.supportsIncome && !method.type.supportsExpenses) {
+                                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                                        },
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = method.formattedLabel,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = method.detailSubtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    editingPaymentMethod = method
+                                                    showPaymentMethodDialog = true
+                                                },
+                                                modifier = Modifier.testTag("settings_pm_edit_${method.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Edit,
+                                                    contentDescription = "Edit ${method.formattedLabel}",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                editingPaymentMethod = null
+                                showPaymentMethodDialog = true
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("settings_pm_add_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.settings_pm_add))
+                        }
+                    }
+                }
+            }
+
             item(key = "alerts_card") {
                 CadenceCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
@@ -820,6 +979,26 @@ fun SettingsScreen(
             onValidateOnline = onValidateCurrencyOnline,
             onSelectCurrency = onSelectCurrency,
             onDismiss = { showCurrencyPicker = false }
+        )
+    }
+
+    if (showPaymentMethodDialog) {
+        PaymentMethodDialog(
+            existing = editingPaymentMethod,
+            onSave = { method ->
+                onSavePaymentMethod(method)
+                showPaymentMethodDialog = false
+                editingPaymentMethod = null
+            },
+            onDelete = { id ->
+                onDeletePaymentMethod(id)
+                showPaymentMethodDialog = false
+                editingPaymentMethod = null
+            },
+            onDismiss = {
+                showPaymentMethodDialog = false
+                editingPaymentMethod = null
+            }
         )
     }
 }

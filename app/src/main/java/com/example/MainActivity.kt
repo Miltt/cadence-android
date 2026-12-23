@@ -519,7 +519,9 @@ fun CadenceApp(
                             onSelectCurrency = viewModel::setDefaultCurrency,
                             isRefreshingRates = isRefreshingRates,
                             onRefreshExchangeRates = viewModel::refreshExchangeRates,
-                            onValidateCurrencyOnline = viewModel::validateCurrencyOnline
+                            onValidateCurrencyOnline = viewModel::validateCurrencyOnline,
+                            onSavePaymentMethod = viewModel::savePaymentMethod,
+                            onDeletePaymentMethod = viewModel::deletePaymentMethod
                         )
                     }
 
@@ -534,6 +536,7 @@ fun CadenceApp(
                             existingEntry = existingEntry,
                             defaultCurrency = preferences.defaultCurrency,
                             recentCurrencies = preferences.recentCurrencies,
+                            savedPaymentMethods = preferences.activePaymentMethods,
                             converter = currencyConverter,
                             defaultReminderDays = preferences.defaultReminderDays,
                             serviceLookupState = serviceLookupState,

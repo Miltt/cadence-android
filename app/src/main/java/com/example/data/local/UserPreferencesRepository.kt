@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.SavedPaymentMethod
 import com.example.domain.CurrencyCatalog
 import com.example.domain.CurrencyConverter
 import kotlinx.coroutines.flow.Flow
@@ -40,8 +41,12 @@ data class UserPreferences(
     val lockoutUntilEpochMs: Long = 0L,
     val exchangeRatesFromUsd: Map<String, Double> = CurrencyCatalog.defaultRatesFromUsd,
     val exchangeRatesUpdatedAtMs: Long? = null,
-    val recentCurrencies: List<String> = emptyList()
+    val recentCurrencies: List<String> = emptyList(),
+    val paymentMethods: List<SavedPaymentMethod> = emptyList()
 ) {
+    val activePaymentMethods: List<SavedPaymentMethod>
+        get() = paymentMethods.filter { !it.isDeleted }
+
     fun toCurrencyConverter(): CurrencyConverter = CurrencyConverter(
         ratesFromUsd = exchangeRatesFromUsd,
         updatedAtEpochMs = exchangeRatesUpdatedAtMs,
@@ -73,6 +78,7 @@ class UserPreferencesRepository(private val context: Context) {
         val EXCHANGE_RATES_JSON = stringPreferencesKey("exchange_rates_json")
         val EXCHANGE_RATES_UPDATED_MS = longPreferencesKey("exchange_rates_updated_ms")
         val RECENT_CURRENCIES = stringSetPreferencesKey("recent_currencies")
+        val PAYMENT_METHODS_JSON = stringPreferencesKey("payment_methods_json")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.cadenceDataStore.data.map { prefs ->
@@ -109,7 +115,8 @@ class UserPreferencesRepository(private val context: Context) {
             exchangeRatesUpdatedAtMs = prefs[Keys.EXCHANGE_RATES_UPDATED_MS],
             recentCurrencies = (prefs[Keys.RECENT_CURRENCIES] ?: emptySet())
                 .map { it.uppercase(Locale.US) }
-                .sorted()
+                .sorted(),
+            paymentMethods = SavedPaymentMethod.fromJsonArrayString(prefs[Keys.PAYMENT_METHODS_JSON])
         )
     }
 
@@ -227,6 +234,102 @@ class UserPreferencesRepository(private val context: Context) {
             val updated = (current + key).toList().takeLast(200).toSet()
             prefs[Keys.NOTIFIED_CYCLE_KEYS] = updated
         }
+    }
+
+    suspend fun getAllPaymentMethods(): List<SavedPaymentMethod> {
+        val raw = context.cadenceDataStore.data.first()[Keys.PAYMENT_METHODS_JSON]
+        return SavedPaymentMethod.fromJsonArrayString(raw)
+    }
+
+    suspend fun savePaymentMethod(method: SavedPaymentMethod) {
+        val now = System.currentTimeMillis()
+        val stamped = method.sanitized().copy(
+            updatedAtEpochMs = now,
+            isDeleted = false
+        )
+        context.cadenceDataStore.edit { prefs ->
+            val existing = SavedPaymentMethod.fromJsonArrayString(prefs[Keys.PAYMENT_METHODS_JSON])
+                .toMutableList()
+            val index = existing.indexOfFirst { it.id == stamped.id }
+            if (index >= 0) {
+                existing[index] = stamped
+            } else {
+                existing.add(stamped)
+            }
+            prefs[Keys.PAYMENT_METHODS_JSON] = SavedPaymentMethod.toJsonArrayString(
+                existing.sortedWith(
+                    compareBy<SavedPaymentMethod> { it.type.ordinal }
+                        .thenBy { it.formattedLabel.lowercase(Locale.getDefault()) }
+                )
+            )
+        }
+    }
+
+    suspend fun deletePaymentMethod(id: String) {
+        val now = System.currentTimeMillis()
+        context.cadenceDataStore.edit { prefs ->
+            val existing = SavedPaymentMethod.fromJsonArrayString(prefs[Keys.PAYMENT_METHODS_JSON])
+                .toMutableList()
+            val index = existing.indexOfFirst { it.id == id }
+            if (index >= 0) {
+                existing[index] = existing[index].copy(
+                    isDeleted = true,
+                    updatedAtEpochMs = now
+                )
+                prefs[Keys.PAYMENT_METHODS_JSON] = SavedPaymentMethod.toJsonArrayString(existing)
+            }
+        }
+    }
+
+    suspend fun mergePaymentMethods(
+        remoteMethods: List<SavedPaymentMethod>,
+        overwriteLocalDeletions: Boolean = false
+    ): Int {
+        if (remoteMethods.isEmpty()) return 0
+        var appliedCount = 0
+        context.cadenceDataStore.edit { prefs ->
+            val byId = LinkedHashMap<String, SavedPaymentMethod>()
+            SavedPaymentMethod.fromJsonArrayString(prefs[Keys.PAYMENT_METHODS_JSON])
+                .forEach { byId[it.id] = it }
+
+            for (incomingRaw in remoteMethods) {
+                val incoming = incomingRaw.sanitized()
+                val existing = byId[incoming.id]
+                when {
+                    existing == null -> {
+                        if (!incoming.isDeleted) {
+                            byId[incoming.id] = incoming
+                            appliedCount++
+                        }
+                    }
+                    overwriteLocalDeletions && existing.isDeleted && !incoming.isDeleted -> {
+                        val restoredTimestamp = maxOf(
+                            incoming.updatedAtEpochMs,
+                            existing.updatedAtEpochMs + 1L,
+                            System.currentTimeMillis()
+                        )
+                        byId[incoming.id] = incoming.copy(
+                            isDeleted = false,
+                            updatedAtEpochMs = restoredTimestamp
+                        )
+                        appliedCount++
+                    }
+                    incoming.updatedAtEpochMs > existing.updatedAtEpochMs -> {
+                        byId[incoming.id] = incoming
+                        appliedCount++
+                    }
+                }
+            }
+
+            if (appliedCount > 0) {
+                val sorted = byId.values.sortedWith(
+                    compareBy<SavedPaymentMethod> { it.type.ordinal }
+                        .thenBy { it.formattedLabel.lowercase(Locale.getDefault()) }
+                )
+                prefs[Keys.PAYMENT_METHODS_JSON] = SavedPaymentMethod.toJsonArrayString(sorted)
+            }
+        }
+        return appliedCount
     }
 
     private fun parseRatesJson(raw: String?): Map<String, Double> {

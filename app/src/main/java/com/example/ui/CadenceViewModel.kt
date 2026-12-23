@@ -19,6 +19,7 @@ import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.model.EntryStatus
 import com.example.data.model.RecurringEntry
+import com.example.data.model.SavedPaymentMethod
 import com.example.data.model.SubscriptionCategory
 import com.example.data.repository.CashFlowRepository
 import com.example.data.sync.DriveAuthOutcome
@@ -499,6 +500,26 @@ class CadenceViewModel(
 
     fun setDefaultCurrency(currencyCode: String) {
         viewModelScope.launch { preferencesRepository.setDefaultCurrency(currencyCode) }
+    }
+
+    fun savePaymentMethod(method: SavedPaymentMethod) {
+        val isNew = preferences.value.activePaymentMethods.none { it.id == method.id }
+        viewModelScope.launch {
+            preferencesRepository.savePaymentMethod(method)
+            _snackbarMessage.value = if (isNew) {
+                "Saved ${method.formattedLabel}"
+            } else {
+                "Updated ${method.formattedLabel}"
+            }
+        }
+    }
+
+    fun deletePaymentMethod(id: String) {
+        val label = preferences.value.activePaymentMethods.firstOrNull { it.id == id }?.formattedLabel
+        viewModelScope.launch {
+            preferencesRepository.deletePaymentMethod(id)
+            _snackbarMessage.value = label?.let { "Removed $it" } ?: "Payment method removed"
+        }
     }
 
     fun refreshExchangeRates() {
